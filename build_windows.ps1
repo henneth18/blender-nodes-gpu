@@ -222,7 +222,8 @@ function Invoke-Package {
   Copy-Item -Force (Join-Path $Repo 'package\*') $out
   $tests = Join-Path $out 'gpu-tests'
   New-Item -ItemType Directory -Force -Path $tests | Out-Null
-  foreach ($name in 'run_all.py', 'compare_nodes.py', 'compare_sampling.py', 'compare_geometry.py', 'benchmark.py') {
+  foreach ($name in 'run_all.py', 'compare_nodes.py', 'compare_sampling.py', 'compare_geometry.py',
+    'compare_assets.py', 'benchmark.py') {
     Copy-Item -Force (Join-Path $Repo "ci\tests\$name") $tests
   }
 

@@ -19,9 +19,10 @@ Chạy `KIEM-TRA-GPU.bat` trong thư mục đã giải nén. File này so kết 
 ## Cách hoạt động
 
 - Mỗi cụm node tính theo từng điểm được dịch thành một compute shader (OpenGL và Vulkan). Đổi giá trị trong node không phải biên dịch lại.
-- Chế độ **Automatic** đo thời gian của cả hai bên rồi dùng bên nhanh hơn. Dưới 8192 phần tử hoặc phép tính quá nhẹ thì CPU luôn nhanh hơn vì không phải chuyển dữ liệu.
+- Chế độ **Automatic** đo thời gian của cả hai bên rồi dùng bên nhanh hơn, và thỉnh thoảng đo lại. Dưới 8192 phần tử hoặc phép tính quá nhẹ thì CPU luôn nhanh hơn vì không phải chuyển dữ liệu.
 - Shader không biên dịch được hoặc GPU không trả kết quả thì CPU tính thay.
 - Chọn thiết bị ở **Preferences > Viewport > Geometry Nodes > Device**.
+- Add-on GPU Nodes Helper có sẵn trong bản đóng gói: tab **GPU** trong Geometry Node Editor cho biết node đang chọn chạy ở đâu và đếm số node của cả cây.
 - Khi chạy nền (`blender -b`), Blender chỉ dùng GPU nếu có thứ khác đã khởi động nó, ví dụ EEVEE hoặc `gpu.init()`.
 
 ## Node nào chạy trên GPU
@@ -60,7 +61,7 @@ Thay đổi cấu trúc mesh (nhóm lớn nhất ở trên) khó đưa lên GPU 
 
 ## Độ chính xác
 
-Kết quả GPU giống CPU tới mức sai số làm tròn. Có vài trường hợp nên biết:
+Kết quả GPU giống CPU tới mức sai số làm tròn. Các bài thử trong `ci/tests` so CPU với GPU cho từng node với nhiều thiết lập khác nhau, và cho 32 node group có sẵn trong Blender (Scatter on Surface, Array, Curve to Tube, Hair Dynamics, Cloth Dynamics và bộ node tóc). Có vài trường hợp nên biết:
 
 - **Hash Value, White Noise** nhận giá trị vừa tính ra (không phải giá trị có sẵn) có thể cho số ngẫu nhiên khác, vì chỉ cần lệch một bit là ra số khác.
 - **Magic Texture** với Depth từ 8 và Distortion lớn khuếch đại sai số ở mỗi bước.

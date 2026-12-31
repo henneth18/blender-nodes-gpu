@@ -960,10 +960,10 @@ index c76b52b1..bf058004 100644
    static constexpr int8_t id = 0;
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..f1759680
+index 00000000..f1f5d2ad
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1253 @@
+@@ -0,0 +1,1358 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1021,6 +1021,7 @@ index 00000000..f1759680
 +static CLG_LogRef LOG = {"geom.gpu"};
 +
 +using fn::multi_function::gpu::ArrayInput;
++using fn::multi_function::gpu::EvaluationResult;
 +using fn::multi_function::gpu::LookupArray;
 +using fn::multi_function::gpu::Output;
 +using fn::multi_function::gpu::ProcedureCall;
@@ -1058,6 +1059,14 @@ index 00000000..f1759680
 +static constexpr int64_t max_cached_bytes = 512 * 1024 * 1024;
 +static constexpr int64_t max_static_bytes = 1024 * 1024 * 1024;
 +static constexpr int max_cached_shaders = 256;
++
++/**
++ * When the CPU is faster, the next evaluations use it without any preparation for the GPU. After
++ * that it's checked again.
++ */
++static constexpr int skipped_checks_num = 15;
++/** Number of checks that are never skipped when functions can't be identified reliably. */
++static constexpr int ambiguous_checks_num = 256;
 +
 +/** Don't use the GPU anymore when it didn't provide a result that many times. */
 +static constexpr int max_failures = 3;
@@ -1241,30 +1250,54 @@ index 00000000..f1759680
 +  /** Nanoseconds per operation, negative if it is not known yet. */
 +  float cpu = -1.0f;
 +  float gpu = -1.0f;
-+  int choices_num = 0;
++  /** The last time when it was checked if the slower device is still slower. */
++  double last_check_time = 0.0;
++  /** Time until the next check, relative to the time that is necessary for the check. */
++  float check_interval = first_check_interval;
++
++  static constexpr float first_check_interval = 10.0f;
++  static constexpr float max_check_interval = 300.0f;
 +
 +  void add(const Device device, const float ns_per_operation)
 +  {
 +    float &value = device == Device::CPU ? this->cpu : this->gpu;
++    const bool gpu_was_faster = this->gpu < this->cpu;
 +    /* Other threads can only make the evaluation slower. So the smallest value is typically the
 +     * most accurate one. Still forget old values over time. */
 +    value = (value < 0.0f) ? ns_per_operation : std::min(value * 1.1f, ns_per_operation);
++    if (gpu_was_faster != (this->gpu < this->cpu)) {
++      this->check_interval = first_check_interval;
++    }
 +  }
 +
-+  Device choose()
++  bool is_known() const
++  {
++    return this->cpu >= 0.0f && this->gpu >= 0.0f;
++  }
++
++  Device choose(const double cost, const double current_time)
 +  {
 +    if (this->gpu < 0.0f) {
 +      return Device::GPU;
 +    }
 +    if (this->cpu < 0.0f) {
++      this->last_check_time = current_time;
 +      return Device::CPU;
 +    }
-+    const bool gpu_is_faster = this->gpu < this->cpu;
-+    const float ratio = gpu_is_faster ? this->cpu / this->gpu : this->gpu / this->cpu;
-+    /* Sometimes check again if the slower device is still slower. */
-+    this->choices_num++;
-+    const bool use_slower = ratio < 4.0f && this->choices_num % 64 == 0;
-+    return (gpu_is_faster != use_slower) ? Device::GPU : Device::CPU;
++    const auto [faster, slower] = std::minmax(this->cpu, this->gpu);
++    const Device faster_device = this->gpu < this->cpu ? Device::GPU : Device::CPU;
++    /* Sometimes check again if the slower device is still slower. The first measurement may not
++     * have been accurate, for example because the computer was busy with something else. This only
++     * takes a small fraction of the total time and should not be noticeable. */
++    const double check_duration = double(slower) * cost * 1e-9;
++    if ((slower < faster * 4.0f || check_duration < 0.05) &&
++        current_time - this->last_check_time > check_duration * this->check_interval)
++    {
++      this->last_check_time = current_time;
++      this->check_interval = std::min(this->check_interval * 3.0f, max_check_interval);
++      return faster_device == Device::GPU ? Device::CPU : Device::GPU;
++    }
++    return faster_device;
 +  }
 +};
 +
@@ -1279,6 +1312,13 @@ index 00000000..f1759680
 +  /** The index is the binary logarithm of the total number of operations. */
 +  std::array<Timings, 64> timings;
 +  std::atomic<int64_t> last_used = 0;
++};
++
++/** Stored for functions that have been evaluated on the CPU because it is faster. */
++struct FasterCPU {
++  /** Number of evaluations that don't have to check again. Negative when checks are necessary. */
++  int skipped_checks = 0;
++  float ns_per_element = 0.0f;
 +};
 +
 +/** \} */
@@ -1410,6 +1450,10 @@ index 00000000..f1759680
 +  Map<std::string, std::shared_ptr<ProcedureShader>> shaders_;
 +  std::atomic<int64_t> time_ = 0;
 +
++  Mutex faster_cpu_mutex_;
++  /** The key also contains the binary logarithm of the number of elements. */
++  Map<std::pair<uint64_t, int>, FasterCPU> faster_cpu_;
++
 +  std::atomic<uint32_t> check_value_ = 1;
 +  std::atomic<int> failures_num_ = 0;
 +
@@ -1452,7 +1496,52 @@ index 00000000..f1759680
 +    return double(cost) * double(size) >= auto_min_split_cost;
 +  }
 +
-+  bool try_evaluate(const ProcedureCall &call, const FunctionRef<void()> evaluate_on_cpu) override
++  bool is_cpu_known_to_be_faster(const uint64_t signature, const int64_t size) override
++  {
++    if (U.geometry_nodes_device != USER_GEOMETRY_NODES_DEVICE_AUTO) {
++      return false;
++    }
++    std::lock_guard lock{faster_cpu_mutex_};
++    FasterCPU *item = faster_cpu_.lookup_ptr({signature, bitscan_reverse_uint64(uint64_t(size))});
++    if (!item || item->skipped_checks <= 0) {
++      return false;
++    }
++    item->skipped_checks--;
++    return true;
++  }
++
++  void add_evaluation_on_faster_cpu(const uint64_t signature,
++                                    const int64_t size,
++                                    const double seconds,
++                                    const bool was_known) override
++  {
++    const std::pair<uint64_t, int> key{signature, bitscan_reverse_uint64(uint64_t(size))};
++    const float ns_per_element = float(seconds * 1e9 / double(size));
++    if (was_known) {
++      std::lock_guard lock{faster_cpu_mutex_};
++      FasterCPU *item = faster_cpu_.lookup_ptr(key);
++      if (item && ns_per_element > item->ns_per_element * 3.0f) {
++        /* These are probably not the same functions or they do a lot more work because of different
++         * settings. So it's not known if the CPU is faster. */
++        item->skipped_checks = -ambiguous_checks_num;
++      }
++      return;
++    }
++    std::lock_guard lock{faster_cpu_mutex_};
++    if (faster_cpu_.size() > 1024) {
++      faster_cpu_.clear();
++    }
++    FasterCPU &item = faster_cpu_.lookup_or_add_default(key);
++    if (item.skipped_checks < 0) {
++      item.skipped_checks++;
++      return;
++    }
++    item.skipped_checks = skipped_checks_num;
++    item.ns_per_element = ns_per_element;
++  }
++
++  EvaluationResult try_evaluate(const ProcedureCall &call,
++                                const FunctionRef<void()> evaluate_on_cpu) override
 +  {
 +    const int64_t size = call.mask.size();
 +    ProcedureCode code;
@@ -1465,16 +1554,23 @@ index 00000000..f1759680
 +        std::lock_guard lock{statistics.mutex};
 +        statistics.unsupported_functions.lookup_or_add_as(code.unsupported_reason, 0)++;
 +      }
-+      return false;
++      return EvaluationResult::Unsupported;
 +    }
 +
-+    this->evaluate_with_shader(
++    const bool is_cpu_faster = this->evaluate_with_shader(
 +        code,
 +        size,
 +        code.cost * double(size),
 +        [&](gpu::Shader &shader) { return this->evaluate_on_gpu(call, code, shader); },
 +        evaluate_on_cpu);
-+    return true;
++    return is_cpu_faster ? EvaluationResult::SuccessOnFasterCPU : EvaluationResult::Success;
++  }
++
++  void evaluate_on_cpu(const int64_t size, const FunctionRef<void()> fn) override
++  {
++    const double start_time = BLI_time_now_seconds();
++    fn();
++    get_statistics().cpu.add(size, BLI_time_now_seconds() - start_time);
 +  }
 +
 +  void blur(const BlurParams &params, const FunctionRef<void()> blur_on_cpu)
@@ -1503,8 +1599,9 @@ index 00000000..f1759680
 +  /**
 +   * \param cost: Approximate number of simple operations.
 +   * \param evaluate_on_gpu: Returns false if it did not succeed.
++   * \return True if the CPU was used because it is faster.
 +   */
-+  void evaluate_with_shader(const ProcedureCode &code,
++  bool evaluate_with_shader(const ProcedureCode &code,
 +                            const int64_t size,
 +                            const double cost,
 +                            const FunctionRef<bool(gpu::Shader &shader)> evaluate_on_gpu,
@@ -1513,7 +1610,7 @@ index 00000000..f1759680
 +    const bool is_automatic = U.geometry_nodes_device == USER_GEOMETRY_NODES_DEVICE_AUTO;
 +    if (is_automatic && cost < auto_min_cost) {
 +      this->evaluate_on_cpu(size, evaluate_on_cpu);
-+      return;
++      return true;
 +    }
 +
 +    const std::shared_ptr<ProcedureShader> shader_ptr = this->ensure_shader(code);
@@ -1523,23 +1620,31 @@ index 00000000..f1759680
 +      if (gpu_shader == nullptr || !evaluate_on_gpu(*gpu_shader)) {
 +        this->evaluate_on_cpu(size, evaluate_on_cpu);
 +      }
-+      return;
++      return false;
 +    }
 +
 +    Timings &timings = shader.timings[bitscan_reverse_uint64(uint64_t(cost)) ^ 63];
 +    gpu::Shader *gpu_shader = this->get_compiled_shader(shader, false);
++    const double start_time = BLI_time_now_seconds();
 +    Device device = Device::CPU;
 +    bool is_first_use = false;
++    bool is_cpu_faster = false;
 +    if (gpu_shader) {
 +      std::lock_guard lock{shader.mutex};
-+      device = timings.choose();
++      device = timings.choose(cost, start_time);
 +      is_first_use = !shader.was_used;
 +      shader.was_used = true;
++      is_cpu_faster = device == Device::CPU && timings.is_known() && timings.cpu <= timings.gpu;
++    }
++    else {
++      /* The shader is still compiling or that failed. */
++      std::lock_guard lock{shader.mutex};
++      is_cpu_faster = shader.compilation == 0;
 +    }
 +
-+    const double start_time = BLI_time_now_seconds();
 +    if (device == Device::GPU && !evaluate_on_gpu(*gpu_shader)) {
 +      device = Device::CPU;
++      is_cpu_faster = true;
 +    }
 +    if (device == Device::CPU) {
 +      this->evaluate_on_cpu(size, evaluate_on_cpu);
@@ -1547,10 +1652,11 @@ index 00000000..f1759680
 +    const double duration = BLI_time_now_seconds() - start_time;
 +    if (is_first_use) {
 +      /* The driver often does some additional work the first time a shader is used. */
-+      return;
++      return false;
 +    }
 +    std::lock_guard lock{shader.mutex};
 +    timings.add(device, float(duration * 1e9 / cost));
++    return is_cpu_faster;
 +  }
 +
 +  void run_on_gpu_thread(const FunctionRef<void()> fn)
@@ -1559,13 +1665,6 @@ index 00000000..f1759680
 +    worker_.push_work(&job, BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
 +    std::unique_lock lock{job.mutex};
 +    job.condition.wait(lock, [&]() { return job.is_done; });
-+  }
-+
-+  void evaluate_on_cpu(const int64_t size, const FunctionRef<void()> evaluate_on_cpu)
-+  {
-+    const double start_time = BLI_time_now_seconds();
-+    evaluate_on_cpu();
-+    get_statistics().cpu.add(size, BLI_time_now_seconds() - start_time);
 +  }
 +
 +  /* -------------------------------------------------------------------- */
@@ -1688,7 +1787,7 @@ index 00000000..f1759680
 +  /** \name Evaluation
 +   * \{ */
 +
-+  bool evaluate_on_gpu(const ProcedureCall &call, const ProcedureCode &code, gpu::Shader &shader)
++  bool evaluate_on_gpu(const ProcedureCall &call, ProcedureCode &code, gpu::Shader &shader)
 +  {
 +    const double start_time = BLI_time_now_seconds();
 +    const int64_t size = call.mask.size();
@@ -1715,6 +1814,12 @@ index 00000000..f1759680
 +    {
 +      return false;
 +    }
++    for (StaticBuffer &static_buffer : code.static_buffers) {
++      if (static_buffer.compute_key) {
++        static_buffer.key = static_buffer.compute_key();
++      }
++    }
++
 +    int64_t max_size = std::min(max_bytes_per_dispatch, max_buffer_size / 2) /
 +                       std::max(input_bytes, output_bytes);
 +    max_size = std::min(max_size, int64_t(max_cost_per_dispatch / std::max(code.cost, 1.0f)));
@@ -2505,10 +2610,10 @@ index f40b3e27..dd7985f1 100644
  }  // namespace fn::multi_function
 diff --git a/source/blender/functions/FN_multi_function_gpu.hh b/source/blender/functions/FN_multi_function_gpu.hh
 new file mode 100644
-index 00000000..e12ea5bc
+index 00000000..671421db
 --- /dev/null
 +++ b/source/blender/functions/FN_multi_function_gpu.hh
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,348 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -2607,6 +2712,11 @@ index 00000000..e12ea5bc
 +struct StaticBuffer {
 +  /** Has to be different when the content is different. */
 +  UniqueHash key;
++  /**
++   * Can be used when it takes long to compute the key. It is only called when the buffer is really
++   * needed. The value above only has to be different for different buffers in the same shader then.
++   */
++  std::function<UniqueHash()> compute_key;
 +  /**
 +   * Shared data whose address and version is part of the key. The address is not used by anything
 +   * else as long as there is a reference to it.
@@ -2781,6 +2891,14 @@ index 00000000..e12ea5bc
 +  Span<GMutableSpan> outputs;
 +};
 +
++enum class EvaluationResult {
++  /** Nothing has been evaluated because some function does not support the GPU. */
++  Unsupported,
++  Success,
++  /** The CPU was used because it is faster. */
++  SuccessOnFasterCPU,
++};
++
 +/** Implemented by the code that has access to the GPU. */
 +class ProcedureEvaluator {
 + public:
@@ -2792,19 +2910,37 @@ index 00000000..e12ea5bc
 +   */
 +  virtual bool may_use_gpu(int64_t size) const = 0;
 +
-+  /**
-+   * Evaluate the procedure on the GPU or call the given function to do it on the CPU.
-+   *
-+   * \return False if the procedure contains a function that does not support the GPU. In this case
-+   * nothing has been evaluated.
-+   */
-+  virtual bool try_evaluate(const ProcedureCall &call, FunctionRef<void()> evaluate_on_cpu) = 0;
++  /** Evaluate the procedure on the GPU or call the given function to do it on the CPU. */
++  virtual EvaluationResult try_evaluate(const ProcedureCall &call,
++                                        FunctionRef<void()> evaluate_on_cpu) = 0;
++
++  /** Has to be used when the CPU evaluates something that was not passed to the method above. */
++  virtual void evaluate_on_cpu(int64_t size, FunctionRef<void()> fn) = 0;
 +
 +  /**
 +   * \param cost: Cost of all functions that support the GPU for a single element.
 +   * \return True if it makes sense to use the GPU just for some of the functions.
 +   */
 +  virtual bool should_split(float cost, int64_t size) const = 0;
++
++  /**
++   * Finding out that the CPU is faster has some overhead, because the code for the GPU has to be
++   * generated first. So the result is remembered for the next evaluations.
++   *
++   * \param signature: Identifies the evaluated functions. It's fine if other functions have the
++   * same signature by accident.
++   */
++  virtual bool is_cpu_known_to_be_faster(uint64_t signature, int64_t size) = 0;
++
++  /**
++   * Has to be called after the CPU was used because it is faster.
++   *
++   * \param was_known: Result of the method above.
++   */
++  virtual void add_evaluation_on_faster_cpu(uint64_t signature,
++                                            int64_t size,
++                                            double seconds,
++                                            bool was_known) = 0;
 +};
 +
 +/** The evaluator is not owned. It can be null. */
@@ -2827,10 +2963,16 @@ index 00000000..e12ea5bc
 +}  // namespace gpu
 +}  // namespace blender::fn::multi_function
 diff --git a/source/blender/functions/intern/field_evaluation.cc b/source/blender/functions/intern/field_evaluation.cc
-index 306f8cab..d0627a08 100644
+index 306f8cab..610e1a7c 100644
 --- a/source/blender/functions/intern/field_evaluation.cc
 +++ b/source/blender/functions/intern/field_evaluation.cc
-@@ -12,6 +12,7 @@
+@@ -7,11 +7,13 @@
+ #include "BLI_multi_value_map.hh"
+ #include "BLI_set.hh"
+ #include "BLI_stack.hh"
++#include "BLI_time.h"
+ #include "BLI_vector_set.hh"
+ 
  #include "FN_field_evaluation.hh"
  #include "FN_multi_function.hh"
  #include "FN_multi_function_builder.hh"
@@ -2838,7 +2980,7 @@ index 306f8cab..d0627a08 100644
  #include "FN_multi_function_procedure.hh"
  #include "FN_multi_function_procedure_builder.hh"
  #include "FN_multi_function_procedure_executor.hh"
-@@ -147,10 +148,14 @@ static Set<UniqueHash> find_varying_fields(const FieldTreeInfo &field_tree_info,
+@@ -147,10 +149,14 @@ static Set<UniqueHash> find_varying_fields(const FieldTreeInfo &field_tree_info,
  
  /**
   * Builds the #procedure so that it computes the fields.
@@ -2853,7 +2995,7 @@ index 306f8cab..d0627a08 100644
                                                        Span<GFieldRef> output_fields)
  {
    PRF_scope(ProfileCategory::Default);
-@@ -159,11 +164,12 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
+@@ -159,11 +165,12 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
    Map<UniqueHash, mf::Variable *> variable_by_field;
  
    /* Start by adding the field inputs as parameters to the procedure. */
@@ -2869,7 +3011,7 @@ index 306f8cab..d0627a08 100644
      variable_by_field.add_new(input_hash, &variable);
    }
  
-@@ -293,6 +299,348 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
+@@ -293,6 +300,384 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
    BLI_assert(procedure.validate());
  }
  
@@ -2917,6 +3059,7 @@ index 306f8cab..d0627a08 100644
 +  Vector<Operation> operations_;
 +  /** The key is the hash of every output of the operation that is used. */
 +  Map<UniqueHash, int> operation_by_field_;
++  bool is_cpu_faster_ = true;
 +
 + public:
 +  VaryingFieldsEvaluator(mf::gpu::ProcedureEvaluator &gpu_evaluator,
@@ -2935,18 +3078,20 @@ index 306f8cab..d0627a08 100644
 +  {
 +  }
 +
-+  void evaluate(const Span<GFieldRef> fields, const Span<GMutableSpan> outputs)
++  /** \return True when only the CPU was used because it is faster. */
++  bool evaluate(const Span<GFieldRef> fields, const Span<GMutableSpan> outputs)
 +  {
 +    this->gather_operations(fields);
 +    this->evaluate_constant_dependencies();
 +    if (this->evaluate_part(fields, outputs, true)) {
-+      return;
++      return is_cpu_faster_;
 +    }
 +    if (!this->find_stages()) {
 +      this->evaluate_part(fields, outputs, false);
-+      return;
++      return is_cpu_faster_;
 +    }
 +    this->evaluate_stages(fields, outputs);
++    return is_cpu_faster_;
 +  }
 +
 + private:
@@ -3066,7 +3211,7 @@ index 306f8cab..d0627a08 100644
 +      evaluate_procedure_on_cpu(procedure, inputs_, mask_, outputs);
 +    };
 +    if (!try_gpu) {
-+      evaluate_on_cpu();
++      gpu_evaluator_.evaluate_on_cpu(mask_.size(), evaluate_on_cpu);
 +      return true;
 +    }
 +    Array<bool> is_index(inputs_.size(), false);
@@ -3075,8 +3220,19 @@ index 306f8cab..d0627a08 100644
 +        is_index[i] = dynamic_cast<const IndexFieldInput *>(input->node) != nullptr;
 +      }
 +    }
-+    return gpu_evaluator_.try_evaluate({procedure, mask_, inputs_, is_index, outputs},
-+                                       evaluate_on_cpu);
++    switch (gpu_evaluator_.try_evaluate({procedure, mask_, inputs_, is_index, outputs},
++                                        evaluate_on_cpu))
++    {
++      case mf::gpu::EvaluationResult::Unsupported:
++        return false;
++      case mf::gpu::EvaluationResult::Success:
++        is_cpu_faster_ = false;
++        return true;
++      case mf::gpu::EvaluationResult::SuccessOnFasterCPU:
++        return true;
++    }
++    BLI_assert_unreachable();
++    return false;
 +  }
 +
 +  /** \return False when it's better to just use the CPU for everything. */
@@ -3191,6 +3347,28 @@ index 306f8cab..d0627a08 100644
 +  }
 +};
 +
++/** \return Hash of the names of all functions. */
++static uint64_t get_functions_signature(const Span<GFieldRef> fields)
++{
++  uint64_t signature = 0;
++  Set<const FieldOperation *> handled_operations;
++  Stack<GFieldRef> fields_to_check;
++  fields_to_check.push_multiple(fields);
++  while (!fields_to_check.is_empty()) {
++    const GFieldRef field = fields_to_check.pop();
++    const auto *multi_fn = std::get_if<GFieldRef::MultiFn>(&field.variant());
++    if (!multi_fn || !handled_operations.add(multi_fn->node)) {
++      continue;
++    }
++    signature = get_default_hash(signature,
++                                 StringRef(multi_fn->node->multi_function().name()));
++    for (const GFieldRef input_field : multi_fn->node->inputs()) {
++      fields_to_check.push(input_field);
++    }
++  }
++  return signature;
++}
++
 +bool mf::gpu::should_evaluate_fields_on_gpu(const Span<GFieldRef> fields, const int64_t size)
 +{
 +  const mf::gpu::ProcedureEvaluator *gpu_evaluator = mf::gpu::get_procedure_evaluator();
@@ -3218,7 +3396,7 @@ index 306f8cab..d0627a08 100644
  Vector<GVArray> evaluate_fields(ResourceScope &scope,
                                  Span<GFieldRef> fields_to_evaluate,
                                  const IndexMask &mask,
-@@ -375,20 +723,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+@@ -375,20 +760,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
  
    /* Evaluate varying fields if necessary. */
    if (!varying_fields_to_evaluate.is_empty()) {
@@ -3240,7 +3418,7 @@ index 306f8cab..d0627a08 100644
      for (const int i : varying_fields_to_evaluate.index_range()) {
        const GFieldRef &field = varying_fields_to_evaluate[i];
        const CPPType &type = field.cpp_type();
-@@ -417,20 +752,36 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+@@ -417,20 +789,57 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
          is_output_written_to_dst[out_index] = true;
        }
  
@@ -3251,12 +3429,18 @@ index 306f8cab..d0627a08 100644
      }
  
 -    procedure_executor.call_auto(mask, mf_params, mf_context);
-+    if (mf::gpu::ProcedureEvaluator *gpu_evaluator = mf::gpu::get_procedure_evaluator();
-+        gpu_evaluator && gpu_evaluator->may_use_gpu(mask.size()))
-+    {
++    mf::gpu::ProcedureEvaluator *gpu_evaluator = mf::gpu::get_procedure_evaluator();
++    const bool may_use_gpu = gpu_evaluator && gpu_evaluator->may_use_gpu(mask.size());
++    const uint64_t signature = may_use_gpu ? get_functions_signature(varying_fields_to_evaluate) :
++                                             0;
++    const double start_time = may_use_gpu ? BLI_time_now_seconds() : 0.0;
++    const bool is_cpu_known_to_be_faster = may_use_gpu && gpu_evaluator->is_cpu_known_to_be_faster(
++                                                              signature, mask.size());
++    bool is_cpu_faster = true;
++    if (may_use_gpu && !is_cpu_known_to_be_faster) {
 +      VaryingFieldsEvaluator evaluator{
 +          *gpu_evaluator, scope, field_tree_info, field_context_inputs, varying_fields, mask};
-+      evaluator.evaluate(varying_fields_to_evaluate, outputs);
++      is_cpu_faster = evaluator.evaluate(varying_fields_to_evaluate, outputs);
 +    }
 +    else {
 +      mf::Procedure procedure;
@@ -3265,7 +3449,22 @@ index 306f8cab..d0627a08 100644
 +                                                field_tree_info,
 +                                                field_tree_info.deduplicated_inputs,
 +                                                varying_fields_to_evaluate);
-+      evaluate_procedure_on_cpu(procedure, field_context_inputs, mask, outputs);
++      const auto evaluate_on_cpu = [&]() {
++        evaluate_procedure_on_cpu(procedure, field_context_inputs, mask, outputs);
++      };
++      if (may_use_gpu) {
++        gpu_evaluator->evaluate_on_cpu(mask.size(), evaluate_on_cpu);
++      }
++      else {
++        evaluate_on_cpu();
++      }
++    }
++    if (may_use_gpu && is_cpu_faster) {
++      gpu_evaluator->add_evaluation_on_faster_cpu(
++          signature,
++          mask.size(),
++          BLI_time_now_seconds() - start_time,
++          is_cpu_known_to_be_faster);
 +    }
    }
  
@@ -7917,7 +8116,7 @@ index 9860fbfd..872871a9 100644
        [&](const Span<openvdb::CoordBBox> tiles) {
          process_tiles(fields, transform, tiles, output_grids);
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc b/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
-index 6813b630..b5f1da30 100644
+index 6813b630..0d2c7cab 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
 @@ -2,13 +2,18 @@
@@ -7939,7 +8138,7 @@ index 6813b630..b5f1da30 100644
  #include "IMB_colormanagement.hh"
  #include "IMB_imbuf.hh"
  #include "IMB_imbuf_types.hh"
-@@ -324,6 +329,156 @@ class ImageFieldsFunction : public mf::MultiFunction {
+@@ -324,6 +329,161 @@ class ImageFieldsFunction : public mf::MultiFunction {
      }
    }
  
@@ -7956,11 +8155,16 @@ index 6813b630..b5f1da30 100644
 +  {
 +    const Span<float4> pixels(reinterpret_cast<const float4 *>(image_buffer_->float_data()),
 +                              int64_t(image_buffer_->x) * int64_t(image_buffer_->y));
-+    /* The pixels can be changed without changing the image buffer, e.g. when painting. */
-+    UniqueHashBytes key;
-+    mf::gpu::add_content_to_static_buffer_key(pixels, key);
 +    mf::gpu::StaticBuffer buffer;
-+    buffer.key = mf::gpu::get_static_buffer_key(key);
++    UniqueHashBytes pointer_key;
++    pointer_key.add(pixels.data());
++    buffer.key = mf::gpu::get_static_buffer_key(pointer_key);
++    /* The pixels can be changed without changing the image buffer, e.g. when painting. */
++    buffer.compute_key = [pixels]() {
++      UniqueHashBytes key;
++      mf::gpu::add_content_to_static_buffer_key(pixels, key);
++      return mf::gpu::get_static_buffer_key(key);
++    };
 +    buffer.size = pixels.size() * 4;
 +    buffer.fill = [pixels](MutableSpan<uint32_t> r_data) {
 +      threading::memory_bandwidth_bound_task(pixels.size_in_bytes(), [&]() {
@@ -8096,7 +8300,7 @@ index 6813b630..b5f1da30 100644
    void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
    {
      const VArray<float3> &vectors = params.readonly_single_input<float3>(0, "Vector");
-@@ -356,12 +511,7 @@ class ImageFieldsFunction : public mf::MultiFunction {
+@@ -356,12 +516,7 @@ class ImageFieldsFunction : public mf::MultiFunction {
          break;
      }
  

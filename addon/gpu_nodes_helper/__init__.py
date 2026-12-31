@@ -186,6 +186,17 @@ class GPUHELPER_PT_subdivision(_Panel, bpy.types.Panel):
             layout.label(text="Chọn object có modifier Subdivision")
 
 
+def _draw_node_counts(layout, tree):
+    counts, cpu_nodes = node_support.count_nodes(tree)
+    box = layout.box()
+    box.label(text=tree.name, icon='GEOMETRY_NODES')
+    box.label(text="Tính trên GPU: %d node" % counts["GPU"])
+    box.label(text="CPU, đầu vào tính trên GPU: %d node" % counts["FIELDS"])
+    box.label(text="Hoàn toàn trên CPU: %d node" % counts["CPU"])
+    for name, count in sorted(cpu_nodes.items(), key=lambda item: (-item[1], item[0]))[:12]:
+        box.label(text="    %s%s" % (name, " x%d" % count if count > 1 else ""))
+
+
 class GPUHELPER_PT_nodes(_Panel, bpy.types.Panel):
     bl_label = "Geometry Nodes"
     bl_parent_id = "GPUHELPER_PT_main"
@@ -197,14 +208,7 @@ class GPUHELPER_PT_nodes(_Panel, bpy.types.Panel):
         if not trees:
             layout.label(text="Chọn object có Geometry Nodes")
         for tree in trees:
-            counts, cpu_nodes = node_support.count_nodes(tree)
-            box = layout.box()
-            box.label(text=tree.name, icon='GEOMETRY_NODES')
-            box.label(text="Tính trên GPU: %d node" % counts["GPU"])
-            box.label(text="CPU, đầu vào tính trên GPU: %d node" % counts["FIELDS"])
-            box.label(text="Hoàn toàn trên CPU: %d node" % counts["CPU"])
-            for name, count in sorted(cpu_nodes.items(), key=lambda item: (-item[1], item[0]))[:12]:
-                box.label(text="    %s%s" % (name, " x%d" % count if count > 1 else ""))
+            _draw_node_counts(layout, tree)
         if not gpu_settings.has_node_gpu_support():
             layout.label(text="Bản Blender này chưa tính node trên GPU", icon='INFO')
             return
@@ -223,6 +227,30 @@ class GPUHELPER_PT_nodes(_Panel, bpy.types.Panel):
         for name, count in sorted(stats["unsupported_functions"].items(), key=lambda item: -item[1])[:6]:
             box.label(text="Chưa hỗ trợ: %s (%d)" % (name, count))
         box.operator("gpu_helper.reset_statistics", icon='FILE_REFRESH')
+
+
+class GPUHELPER_PT_node_editor(bpy.types.Panel):
+    bl_space_type = 'NODE_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "GPU"
+    bl_label = "GPU"
+
+    @classmethod
+    def poll(cls, context):
+        space = context.space_data
+        return space.tree_type == 'GeometryNodeTree' and space.edit_tree is not None
+
+    def draw(self, context):
+        layout = self.layout
+        node = context.active_node
+        if node is not None and node.select:
+            text, icon, note = node_support.describe(node)
+            box = layout.box()
+            box.label(text=node.bl_label or node.bl_idname, icon='NODE')
+            box.label(text=text, icon=icon)
+            if note:
+                box.label(text=note)
+        _draw_node_counts(layout, context.space_data.edit_tree)
 
 
 class GPUHELPER_PT_benchmark(_Panel, bpy.types.Panel):
@@ -256,6 +284,7 @@ classes = (
     GPUHELPER_PT_subdivision,
     GPUHELPER_PT_nodes,
     GPUHELPER_PT_benchmark,
+    GPUHELPER_PT_node_editor,
 )
 
 

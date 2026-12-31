@@ -21,6 +21,7 @@ TESTS = (
     ("compare_nodes.py", "--moderate", "Voronoi"),
     ("compare_sampling.py",),
     ("compare_geometry.py",),
+    ("compare_assets.py",),
 )
 
 print("Blender", bpy.app.version_string, bpy.app.build_hash.decode(), "|", bpy.app.build_platform.decode(), *extra)
@@ -34,7 +35,7 @@ for name, *arguments in TESTS:
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     lines = result.stdout.splitlines()
     useful = [line for line in lines if line.startswith(("GPU", "TOTAL", "FAIL", "WRONG", "ERR", "conversions")) or
-              "max error" in line or "rror" in line]
+              "max error" in line or "max difference" in line or "rror" in line]
     print("\n".join(line[:300] for line in useful[-150:]))
     if result.returncode != 0:
         failed.append(" ".join((name, *arguments)))
