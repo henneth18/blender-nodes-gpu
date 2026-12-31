@@ -1,0 +1,44 @@
+name: Expired artifact
+
+on:
+  push:
+    branches: [tests]
+
+permissions:
+  actions: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      matrix:
+        # Lần build cũ có blender-exe, lần build không có blender-exe, và số không tồn tại.
+        run: ['52940113489', '52934656121', '1']
+    steps:
+      - name: Download blender.exe
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: blender-exe
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: C:\w\build\bin
+
+      - name: Decide whether to compile
+        id: plan
+        run: |
+          $found = '${{ steps.download.outcome }}' -eq 'success' -and (Test-Path C:\w\build\bin\blender.exe)
+          "compile=$(if ($found) { 'no' } else { 'yes' })" | Tee-Object -Append $env:GITHUB_OUTPUT
+
+      - name: Compile
+        if: steps.plan.outputs.compile == 'yes'
+        run: echo compile
+
+      - name: Reuse
+        if: steps.plan.outputs.compile == 'no'
+        run: Get-ChildItem C:\w\build\bin
