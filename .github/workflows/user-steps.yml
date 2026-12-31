@@ -26,7 +26,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: blender-5.2.6-gpu-nodes-windows-x64
-          run-id: 52934656121
+          run-id: 52940113489
           github-token: ${{ github.token }}
           path: C:\w\package
 

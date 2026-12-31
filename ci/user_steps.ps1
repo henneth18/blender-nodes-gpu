@@ -67,6 +67,12 @@ Get-ChildItem -Recurse -File (Join-Path $blender 'portable') -ErrorAction Silent
   ForEach-Object { Log "  $($_.FullName.Substring($blender.Length)) $($_.Length)" }
 Push-Logs 'windows done'
 
+# Trình điều khiển Vulkan phần mềm, thay cho driver NVIDIA.
+$key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+if (-not (Test-Path $key)) { New-Item -Force -Path $key | Out-Null }
+New-ItemProperty -Force -Path $key -Name (Join-Path $blender 'lvp_icd.x86_64.json') -Value 0 -PropertyType DWord | Out-Null
+Copy-Item C:\w\mesa\x64\*.json $blender
+
 Log '=== KIEM-TRA-GPU.bat'
 $time = Get-Date
 $bat = Join-Path $blender 'KIEM-TRA-GPU.bat'
