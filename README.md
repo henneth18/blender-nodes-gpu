@@ -68,7 +68,7 @@ Thay đổi cấu trúc mesh (nhóm lớn nhất ở trên) khó đưa lên GPU 
 | So GPU với CPU cho từng node tính theo điểm, 712 cách thiết lập | khớp, trừ các trường hợp nêu ở phần dưới |
 | Lấy mẫu từ hình khác (Raycast, Proximity, Sample…), 236 bài | khớp |
 | 120 node tạo hoặc sửa hình, trong đó 66 node có trường nối vào | khớp |
-| 32 node group có sẵn trong Blender (Scatter on Surface, Array, Hair Dynamics, Cloth Dynamics, bộ node tóc…) | khớp |
+| 32 node group có sẵn trong Blender (Scatter on Surface, Array, Hair Dynamics, Cloth Dynamics, bộ node tóc…), 28 nhóm có dùng GPU | khớp, trừ Braid Hair Curves (nêu ở phần dưới) |
 | Chia nhỏ mesh so với `blender.exe` gốc, 90 trường hợp | khớp |
 | Bộ kiểm thử chính thức của Blender cho Geometry Nodes và modifier, 393 bài, ép mọi phép tính lên GPU | như Blender gốc |
 
@@ -82,6 +82,7 @@ Kết quả GPU giống CPU tới mức sai số làm tròn. Có vài trường 
 
 - **Hash Value, White Noise** nhận giá trị vừa tính ra (không phải giá trị có sẵn) có thể cho số ngẫu nhiên khác giữa CPU và GPU, vì chỉ cần lệch một bit là ra số khác. Khi cần render trên nhiều máy hoặc render bằng dòng lệnh, đặt Device thành CPU để máy nào cũng ra cùng kết quả.
 - **Magic Texture** với Depth từ 8 và Distortion lớn khuếch đại sai số ở mỗi bước.
+- **Braid Hair Curves** lệch ở 380 trong 42500 điểm thử, nhiều nhất 0,037 m. Node group này vốn rất nhạy: ngay trên CPU, đổi đầu vào một bậc làm tròn đã làm 4578 điểm đổi theo.
 - **Matrix SVD** của ma trận có các giá trị suy biến bằng nhau có nhiều đáp án đúng, GPU có thể chọn đáp án khác.
 
 Cần kết quả giống hệt từng bit với Blender gốc thì đặt Device thành CPU.
