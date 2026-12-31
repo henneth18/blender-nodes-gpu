@@ -176,7 +176,9 @@ function Invoke-Configure {
     '-S', $Source, '-B', $Build, '-G', 'Ninja',
     '-C', (Join-Path $Source 'build_files\cmake\config\blender_release.cmake'),
     '-DCMAKE_BUILD_TYPE=Release',
+    # File .pdb chỉ cần tên hàm cho báo cáo lỗi, nên chỉ tạo lúc link, không thêm thông tin gỡ lỗi khi biên dịch.
     '-DWITH_WINDOWS_RELEASE_PDB=OFF',
+    '-DPDB_INFO_OVERRIDE_LINKER_FLAGS=/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO',
     '-DWITH_GTESTS=OFF',
     # Kernel cho card NVIDIA lấy từ bản chính thức, không cần build lại.
     '-DWITH_CYCLES_CUDA_BINARIES=OFF',
@@ -205,6 +207,14 @@ function Invoke-Build {
   if (-not (Test-Path (Join-Path $Build 'bin\blender.exe'))) {
     throw 'Build xong nhưng không thấy blender.exe'
   }
+  $symbols = Get-ChildItem -Recurse (Join-Path $Build 'source\creator') -Filter 'blender_private.pdb' | Select-Object -First 1
+  if ($symbols) {
+    Copy-Item -Force $symbols.FullName (Join-Path $Build 'bin\blender.pdb')
+    Write-Host "blender.pdb: $([int]($symbols.Length / 1MB)) MB"
+  }
+  else {
+    Write-Host 'Không thấy blender_private.pdb, báo cáo lỗi sẽ không có tên hàm.'
+  }
 }
 
 function Invoke-Package {
@@ -221,6 +231,11 @@ function Invoke-Package {
   Move-Item (Get-ChildItem $unpack | Select-Object -First 1).FullName $out
 
   Copy-Item -Force (Join-Path $Build 'bin\blender.exe') (Join-Path $out 'blender.exe')
+  # blender.pdb của bản chính thức không khớp với blender.exe này và sẽ làm báo cáo lỗi ghi sai tên hàm.
+  Remove-Item -Force (Join-Path $out 'blender.pdb') -ErrorAction SilentlyContinue
+  if (Test-Path (Join-Path $Build 'bin\blender.pdb')) {
+    Copy-Item -Force (Join-Path $Build 'bin\blender.pdb') $out
+  }
 
   # Các file Python mà bản vá có sửa.
   $changed = & git -C $Source diff --name-only "v$Version" -- 'scripts/startup' 'scripts/modules'

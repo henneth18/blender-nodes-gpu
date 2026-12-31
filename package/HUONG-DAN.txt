@@ -13,8 +13,8 @@ Dành cho Windows 10/11 64-bit và card NVIDIA RTX 3060 trở lên.
 
 3. KIỂM TRA TRÊN MÁY CỦA BẠN (nên làm một lần)
    Chạy KIEM-TRA-GPU.bat và chờ vài phút.
-   File này so kết quả GPU với CPU của từng node và đo tốc độ, rồi ghi vào ket-qua-kiem-tra.txt.
-   Dòng "RESULT OK" nghĩa là mọi kết quả đều khớp.
+   File này so kết quả GPU với CPU của từng node, với OpenGL rồi Vulkan, và đo tốc độ.
+   Kết quả nằm trong ket-qua-kiem-tra.txt. Dòng "RESULT OK" nghĩa là mọi kết quả đều khớp.
 
 4. CHỌN THIẾT BỊ
    Edit > Preferences > Viewport > Geometry Nodes > Device
@@ -29,6 +29,7 @@ Dành cho Windows 10/11 64-bit và card NVIDIA RTX 3060 trở lên.
 6. KHI CÓ LỖI
    Nếu GPU không chạy được một phép tính, Blender tự dùng CPU nên kết quả vẫn đúng.
    Xem lỗi ở Window > Toggle System Console.
+   Nếu Blender tắt đột ngột, báo cáo lỗi nằm trong file .crash.txt ở thư mục %TEMP%.
    Muốn tắt hẳn phần GPU: đặt Device thành CPU.
 
 Danh sách node và mã nguồn: https://github.com/henneth18/blender-nodes-gpu

@@ -125,7 +125,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: blender-exe
-          path: C:\w\build\bin\blender.exe
+          path: |
+            C:\w\build\bin\blender.exe
+            C:\w\build\bin\blender.pdb
 
       - name: Test
         if: steps.state.outputs.state == 'done' && hashFiles('patches/*.patch') != ''

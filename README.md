@@ -14,7 +14,7 @@ Bản này có đủ kernel OptiX và CUDA cho Cycles như bản chính thức. 
 
 ## Kiểm tra trên máy của bạn
 
-Chạy `KIEM-TRA-GPU.bat` trong thư mục đã giải nén. File này so kết quả GPU với CPU của từng node trên chính card của bạn, đo tốc độ, rồi ghi vào `ket-qua-kiem-tra.txt`.
+Chạy `KIEM-TRA-GPU.bat` trong thư mục đã giải nén. File này so kết quả GPU với CPU của từng node trên chính card của bạn, với OpenGL rồi Vulkan, đo tốc độ, rồi ghi vào `ket-qua-kiem-tra.txt`.
 
 ## Cách hoạt động
 
