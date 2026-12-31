@@ -1,0 +1,58 @@
+name: Official Blender tests
+
+on:
+  push:
+    branches: [tests]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: official-tests
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read run id
+        id: run
+        run: |
+          "id=$((Get-Content ci/official/run-id.txt).Trim())" >> $env:GITHUB_OUTPUT
+
+      - name: Download Blender
+        uses: actions/download-artifact@v4
+        with:
+          name: blender-5.2.6-gpu-nodes-windows-x64
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+          path: C:\w\package
+
+      - name: Download test files
+        run: |
+          $env:GIT_LFS_SKIP_SMUDGE = '1'
+          git clone -q --depth 1 --branch v5.2.6 --filter=blob:none --sparse https://github.com/blender/blender.git C:\w\blender
+          git -C C:\w\blender sparse-checkout set tests/python tests/files/modeling
+          git -C C:\w\blender lfs install --local
+          git -C C:\w\blender config lfs.url https://projects.blender.org/blender/blender.git/info/lfs
+          git -C C:\w\blender lfs pull --include 'tests/files/modeling/geometry_nodes/**'
+          (Get-ChildItem -Recurse C:\w\blender\tests\files\modeling\geometry_nodes -Filter *.blend | Measure-Object Length -Sum) | Format-List Count, Sum
+
+      - name: Software OpenGL
+        run: |
+          curl.exe -sL --fail --retry 5 -o C:\w\mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          7z x -y -oC:\w\mesa C:\w\mesa.7z | Out-Null
+          $package = Get-ChildItem C:\w\package -Directory | Select-Object -First 1
+          Copy-Item C:\w\mesa\x64\*.dll $package.FullName
+
+      - name: Run tests
+        run: ./ci/official/run.ps1
+        env:
+          LOG_TOKEN: ${{ github.token }}
