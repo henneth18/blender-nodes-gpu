@@ -73,7 +73,7 @@ Thay đổi cấu trúc mesh (nhóm lớn nhất ở trên) khó đưa lên GPU 
 | 32 node group có sẵn trong Blender (Scatter on Surface, Array, Hair Dynamics, Cloth Dynamics, bộ node tóc…), 28 nhóm có dùng GPU | khớp, trừ Braid Hair Curves (nêu ở phần dưới) |
 | Chia nhỏ mesh so với `blender.exe` gốc, 90 trường hợp | khớp |
 | Tìm điểm gần nhất so với `blender.exe` gốc, 269 hình có từ 1 tới 90000 điểm, kể cả hình có tọa độ vô hạn | giống từng bit |
-| Cây node gồm hàng nghìn bước nhỏ (`ci/tests/many_steps.py`) so với `blender.exe` gốc | giống từng bit, nhanh hơn |
+| Cây node gồm hàng nghìn bước nhỏ (`ci/tests/many_steps.py`) so với `blender.exe` gốc | giống từng bit, nhanh 2,5 lần trên máy Windows 4 luồng của GitHub |
 | Kéo vật trong cửa sổ thật (thả chuột, hủy bằng Esc, Edit Mode, Shift+D) với "Dừng khi đang kéo" | đạt |
 | Bộ kiểm thử chính thức của Blender cho Geometry Nodes và modifier, 393 bài, ép mọi phép tính lên GPU | như Blender gốc |
 
