@@ -314,6 +314,20 @@ function Invoke-Test {
   Test-Step 'Subdivision, bản gốc' ($subdivision + @('record', $expected)) $original
   Test-Step 'Subdivision, bản đã vá' ($subdivision + @('compare', $expected))
 
+  # Những phần chạy trên CPU phải cho kết quả giống bản gốc từng bit.
+  $nearest = @('--background', '--factory-startup', '--python-exit-code', '1',
+    '--python', (Join-Path $Repo 'ci\tests\nearest_cases.py'), '--')
+  $nearest_original = Join-Path $Work 'nearest_original.npz'
+  $nearest_patched = Join-Path $Work 'nearest_patched.npz'
+  Test-Step 'Điểm gần nhất, bản gốc' ($nearest + @('--out', $nearest_original)) $original
+  Test-Step 'Điểm gần nhất, bản đã vá' ($nearest + @('--out', $nearest_patched))
+  Test-Step 'Điểm gần nhất, so sánh' ($nearest + @('--compare', $nearest_original, $nearest_patched))
+  $steps = @('--background', '--factory-startup', '--python-exit-code', '1',
+    '--python', (Join-Path $Repo 'ci\tests\many_steps.py'), '--')
+  $steps_original = Join-Path $Work 'steps.npz'
+  Test-Step 'Nhiều bước nhỏ, bản gốc' ($steps + @('record', $steps_original)) $original
+  Test-Step 'Nhiều bước nhỏ, bản đã vá' ($steps + @('compare', $steps_original))
+
   Test-Step 'Automatic' @('--background', '--factory-startup', '--python-exit-code', '1',
     '--python', (Join-Path $Repo 'ci\tests\automatic_device.py'))
   Test-Step 'OpenGL' $run_all
@@ -330,6 +344,8 @@ function Invoke-Test {
   # Mở cửa sổ thật để thử phần vẽ trong viewport.
   Test-Step 'Viewport' @('--factory-startup', '--window-geometry', '0', '0', '1200', '800',
     '--python', (Join-Path $Repo 'ci\tests\viewport_subdivision.py'))
+  Test-Step 'Kéo vật' @('--factory-startup', '--enable-event-simulate', '--window-geometry', '0', '0', '1200', '800',
+    '--python', (Join-Path $Repo 'ci\tests\pause_while_moving.py'))
   if ($script:failed) {
     throw "Chưa đạt: $($script:failed -join ', ')"
   }

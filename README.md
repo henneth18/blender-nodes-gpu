@@ -23,6 +23,8 @@ Chạy `KIEM-TRA-GPU.bat` trong thư mục đã giải nén. File này so kết 
 - Automatic không đổi qua lại giữa hai bên, và khi render thì chọn xong ngay từ khung hình đầu, để ảnh động không bị nháy vì sai số làm tròn.
 - Shader không biên dịch được hoặc GPU không trả kết quả thì CPU tính thay.
 - **Chia nhỏ mesh** (modifier Subdivision Surface, node Subdivision Surface và Subdivide Mesh): khi là bước cuối cùng, GPU chia nhỏ lúc vẽ viewport. Khi phía sau còn bước khác thì bước đó cần mesh thật, nên CPU chia một lần rồi dùng lại cho tới khi mesh đầu vào thay đổi. Blender gốc chia lại ở mỗi khung hình.
+- **Nhiều bước nhỏ nối tiếp nhau** (Repeat Zone, dây leo mọc dần…): mỗi bước chỉ có vài trăm tới vài nghìn điểm và phải chờ bước trước, nên GPU chậm hơn CPU. Với loại cây này bản vá làm nhanh chính phần CPU: tìm điểm gần nhất (Geometry Proximity, Sample Nearest, Sample Nearest Surface), dựng cây tìm kiếm, và tính các trường có ít điểm. Kết quả giống Blender gốc từng bit.
+- **Dừng khi đang kéo**: chọn trong tab **GPU** của 3D Viewport. Cây node của object đó giữ nguyên hình đang có trong lúc kéo vật và chỉ tính lại khi thả chuột. Thiết lập lưu trong file .blend, là thuộc tính `pause_geometry_nodes_while_moving` của object.
 - Chọn thiết bị ở **Preferences > Viewport > Geometry Nodes > Device**.
 - Add-on GPU Nodes Helper có sẵn trong bản đóng gói: tab **GPU** trong Geometry Node Editor cho biết node đang chọn chạy ở đâu và đếm số node của cả cây.
 - Khi chạy nền (`blender -b`), Blender chỉ dùng GPU nếu có thứ khác đã khởi động nó, ví dụ EEVEE hoặc `gpu.init()`.
@@ -70,6 +72,9 @@ Thay đổi cấu trúc mesh (nhóm lớn nhất ở trên) khó đưa lên GPU 
 | 120 node tạo hoặc sửa hình, trong đó 66 node có trường nối vào | khớp |
 | 32 node group có sẵn trong Blender (Scatter on Surface, Array, Hair Dynamics, Cloth Dynamics, bộ node tóc…), 28 nhóm có dùng GPU | khớp, trừ Braid Hair Curves (nêu ở phần dưới) |
 | Chia nhỏ mesh so với `blender.exe` gốc, 90 trường hợp | khớp |
+| Tìm điểm gần nhất so với `blender.exe` gốc, 269 hình có từ 1 tới 90000 điểm, kể cả hình có tọa độ vô hạn | giống từng bit |
+| Cây node gồm hàng nghìn bước nhỏ (`ci/tests/many_steps.py`) so với `blender.exe` gốc | giống từng bit, nhanh hơn |
+| Kéo vật trong cửa sổ thật (thả chuột, hủy bằng Esc, Edit Mode, Shift+D) với "Dừng khi đang kéo" | đạt |
 | Bộ kiểm thử chính thức của Blender cho Geometry Nodes và modifier, 393 bài, ép mọi phép tính lên GPU | như Blender gốc |
 
 Trong bộ kiểm thử chính thức có hai bài không đạt, và cả hai cũng không đạt trên Blender gốc: `partial_selection` luôn không đạt, `ShrinkwrapTargetNormalProject2` lúc đạt lúc không.

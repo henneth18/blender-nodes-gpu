@@ -3,7 +3,7 @@
 bl_info = {
     "name": "GPU Nodes Helper",
     "author": "henneth18",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (4, 5, 0),
     "location": "3D Viewport > Sidebar > GPU",
     "description": "Turn on every GPU option and find out what still runs on the CPU",
@@ -16,7 +16,7 @@ import json
 import bpy
 from bpy.props import EnumProperty, StringProperty
 
-from . import benchmark, gpu_settings, node_support, subdivision
+from . import benchmark, gpu_settings, node_support, slow_nodes, subdivision
 
 # Giá trị cũ của các thiết lập, để nút Khôi phục dùng trong phiên làm việc này.
 _changes = []
@@ -99,6 +99,22 @@ class GPUHELPER_OT_reset_statistics(bpy.types.Operator):
 
     def execute(self, context):
         context.preferences.system.geometry_nodes_gpu_statistics_reset()
+        return {'FINISHED'}
+
+
+class GPUHELPER_OT_toggle_pause(bpy.types.Operator):
+    """Trong lúc kéo vật bằng chuột, giữ nguyên hình đang có. Thả chuột thì mới tính lại cây node"""
+    bl_idname = "gpu_helper.toggle_pause"
+    bl_label = "Dừng khi đang kéo"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    object_name: StringProperty(options={'HIDDEN'})
+
+    def execute(self, _context):
+        obj = bpy.data.objects.get(self.object_name)
+        if obj is None or not slow_nodes.toggle_pause(obj):
+            self.report({'WARNING'}, "Không đổi được thiết lập của object này")
+            return {'CANCELLED'}
         return {'FINISHED'}
 
 
@@ -229,6 +245,30 @@ class GPUHELPER_PT_nodes(_Panel, bpy.types.Panel):
         box.operator("gpu_helper.reset_statistics", icon='FILE_REFRESH')
 
 
+class GPUHELPER_PT_slow_nodes(_Panel, bpy.types.Panel):
+    bl_label = "Khi đang kéo vật"
+    bl_parent_id = "GPUHELPER_PT_main"
+
+    @classmethod
+    def poll(cls, context):
+        return slow_nodes.is_supported(context.preferences.system)
+
+    def draw(self, context):
+        layout = self.layout
+        objects = slow_nodes.find(context.view_layer)
+        if not objects:
+            layout.label(text="Không có cây node nào chậm")
+            return
+        layout.label(text="Dừng tính, thả chuột mới tính lại:")
+        col = layout.column(align=True)
+        for obj, seconds in objects:
+            is_paused = slow_nodes.is_pause_enabled(obj)
+            col.operator("gpu_helper.toggle_pause",
+                         text="%s (%.1f giây)" % (obj.name, seconds),
+                         icon='CHECKBOX_HLT' if is_paused else 'CHECKBOX_DEHLT',
+                         depress=is_paused).object_name = obj.name
+
+
 class GPUHELPER_PT_node_editor(bpy.types.Panel):
     bl_space_type = 'NODE_EDITOR'
     bl_region_type = 'UI'
@@ -279,8 +319,10 @@ classes = (
     GPUHELPER_OT_restore,
     GPUHELPER_OT_move_subdivision,
     GPUHELPER_OT_reset_statistics,
+    GPUHELPER_OT_toggle_pause,
     GPUHELPER_OT_benchmark,
     GPUHELPER_PT_main,
+    GPUHELPER_PT_slow_nodes,
     GPUHELPER_PT_subdivision,
     GPUHELPER_PT_nodes,
     GPUHELPER_PT_benchmark,

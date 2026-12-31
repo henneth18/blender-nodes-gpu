@@ -26,7 +26,12 @@ Dành cho Windows 10/11 64-bit và card NVIDIA RTX 3060 trở lên.
    Trong Geometry Node Editor bấm N, mở tab "GPU": xem node đang chọn chạy ở đâu và số node của cả cây.
    Trong 3D Viewport, tab "GPU" > "Geometry Nodes" có thêm số lần GPU và CPU đã tính.
 
-6. KHI CÓ LỖI
+6. KHI KÉO VẬT MÀ HÌNH BỊ GIẬT
+   Cây node gồm nhiều bước nhỏ nối tiếp nhau (dây leo mọc dần...) phải tính lại từ đầu mỗi lần chuột dời.
+   Trong 3D Viewport, tab "GPU" > "Khi đang kéo vật", bấm chọn object chậm. Blender giữ nguyên hình trong lúc kéo và tính lại khi thả chuột.
+   Để Device là Automatic. Với loại cây này GPU chậm hơn CPU, vì mỗi bước có ít điểm và phải chờ bước trước.
+
+7. KHI CÓ LỖI
    Nếu GPU không chạy được một phép tính, Blender tự dùng CPU nên kết quả vẫn đúng.
    Xem lỗi ở Window > Toggle System Console.
    Nếu Blender tắt đột ngột, báo cáo lỗi nằm trong file .crash.txt ở thư mục %TEMP%.

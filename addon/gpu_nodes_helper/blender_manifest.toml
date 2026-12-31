@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "gpu_nodes_helper"
-version = "1.0.0"
+version = "1.1.0"
 name = "GPU Nodes Helper"
 tagline = "Turn on every GPU option and find out what still runs on the CPU"
 maintainer = "henneth18"

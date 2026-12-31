@@ -5,7 +5,7 @@ blender --factory-startup --python ci/tests/viewport_subdivision.py
 
 In "RESULT OK" hoặc "RESULT FAILED" rồi tự thoát.
 """
-import sys
+import os
 import traceback
 
 import bpy
@@ -120,11 +120,13 @@ def tick():
         next(generator)
         return 0.05
     except StopIteration:
-        print("RESULT", "FAILED" if failed else "OK", flush=True)
+        pass
     except Exception:
         traceback.print_exc()
-        print("RESULT FAILED", flush=True)
-    sys.stdout.flush()
+        failed.append("error")
+    print("RESULT", "FAILED" if failed else "OK", flush=True)
+    if failed:
+        os._exit(1)
     bpy.ops.wm.quit_blender()
 
 

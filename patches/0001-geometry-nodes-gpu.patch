@@ -6,6 +6,9 @@ Patch for Blender 5.2.6 LTS.
 - Falls back to the CPU when a function is not supported or when that is faster.
 - The Subdivision Surface node can leave the subdivision to the GPU while drawing.
 - Subdivided meshes are only computed again when the original mesh changes.
+- Finding the nearest elements, building BVH trees and evaluating fields with few elements takes
+  less time on the CPU. The results are exactly the same as before.
+- Objects can have a property to not evaluate their node trees while something is being moved.
 - New option: Preferences > Viewport > Geometry Nodes > Device.
 
 SPDX-License-Identifier: GPL-2.0-or-later
@@ -106,6 +109,143 @@ index 00000000..4dedc73d
 +
 +}  // namespace bke
 +}  // namespace blender
+diff --git a/source/blender/blenkernel/BKE_bvhutils_nearest.hh b/source/blender/blenkernel/BKE_bvhutils_nearest.hh
+new file mode 100644
+index 00000000..7b4f2110
+--- /dev/null
++++ b/source/blender/blenkernel/BKE_bvhutils_nearest.hh
+@@ -0,0 +1,131 @@
++/* SPDX-FileCopyrightText: 2026 Blender Authors
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++
++/** \file
++ * \ingroup bke
++ *
++ * Finds the nearest elements for many positions more quickly than #BLI_bvhtree_find_nearest.
++ */
++
++#include "BLI_array.hh"
++#include "BLI_function_ref.hh"
++#include "BLI_kdopbvh.hh"
++#include "BLI_math_vector_types.hh"
++
++namespace blender::bke {
++
++struct BVHTreeFromMesh;
++struct BVHTreeFromPointCloud;
++
++/**
++ * Copy of a #BVHTree and of the elements it has been built from. Every node contains two levels of
++ * the original tree, so the distances to four bounding boxes or elements are computed at once.
++ * Everything that is needed to visit a node is stored in one place.
++ *
++ * Nodes and elements are visited in the same order as in #BLI_bvhtree_find_nearest and with the
++ * same math. Therefore the results are exactly the same.
++ */
++class NearestElementTree {
++ public:
++  enum class ElementType : int8_t {
++    /** The bounding box of every leaf is used, like when there is no callback for the tree. */
++    Bounds,
++    Edges,
++    Triangles,
++  };
++
++  /**
++   * Remembers where the last result has been found. Fewer elements have to be visited when the
++   * next position is not far away from the last one. This does not have an effect on the result.
++   */
++  struct Hint {
++    int node = -1;
++  };
++
++ private:
++  struct alignas(64) Node {
++    float min[3][4];
++    float max[3][4];
++    /**
++     * Index of the nodes in the next level. In the last level, these are the indices of the
++     * elements in the original geometry or -1.
++     */
++    int children[4];
++    /**
++     * Used to find out which children should be visited first. The first value belongs to the node
++     * and the others to the two nodes below it in the original tree.
++     */
++    float split_positions[3];
++    int8_t split_axes[3];
++    int8_t _pad;
++  };
++  struct alignas(16) Float4 {
++    float values[4];
++  };
++
++  const BVHTree &tree_;
++  ElementType element_type_;
++  /** Sorted by the level in the tree. Only the nodes in the last level contain elements. */
++  Array<Node, 0> nodes_;
++  int first_node_with_elements_ = 0;
++  /**
++   * For every node with elements: the first coordinate of the first vertex of all four elements,
++   * then the second coordinate and so on.
++   */
++  Array<Float4, 0> element_positions_;
++  /** Largest absolute value of all coordinates. */
++  float max_coordinate_ = 0.0f;
++  bool is_usable_ = false;
++
++ public:
++  /**
++   * \param tree: Has to exist longer than this. Only trees for which #BLI_bvhtree_flat_size is not
++   * zero are supported.
++   */
++  NearestElementTree(const BVHTree &tree,
++                     ElementType element_type,
++                     FunctionRef<void(int index, float3 *r_positions)> get_positions);
++
++  /**
++   * False when there are elements whose bounds are not finite. Then the bounds in the original
++   * tree are not correct either, and the result depends on the way the nodes are visited.
++   */
++  bool is_usable() const
++  {
++    return is_usable_;
++  }
++
++  /**
++   * Only elements that are closer than `nearest.dist_sq` are taken into account.
++   * \note The normal is not computed.
++   */
++  void find_nearest(const float3 &position, BVHTreeNearest &nearest, Hint &hint) const;
++
++ private:
++  template<ElementType Type>
++  void find_nearest(const float3 &position, BVHTreeNearest &nearest, Hint &hint) const;
++  template<ElementType Type>
++  bool find(const float3 &position,
++            float max_distance_sq,
++            BVHTreeNearest &r_nearest,
++            Hint &r_hint) const;
++  template<ElementType Type> float distance_limit_sq(const float3 &position, Hint hint) const;
++};
++
++/**
++ * Has to be called before positions are looked up in the tree. Creates a replacement for the tree
++ * that is faster. That takes time as well, so it only happens when enough positions are looked up.
++ *
++ * \return Null when the original tree should be used.
++ */
++const NearestElementTree *nearest_element_tree_for_lookups(const BVHTreeFromMesh &tree_data,
++                                                           int64_t lookups_num);
++const NearestElementTree *nearest_element_tree_for_lookups(const BVHTreeFromPointCloud &tree_data,
++                                                           int64_t lookups_num);
++
++/** \return Number of positions that should be looked up by one thread. */
++int64_t nearest_element_tree_grain_size(int64_t elements_num);
++
++}  // namespace blender::bke
 diff --git a/source/blender/blenkernel/BKE_geometry_fields.hh b/source/blender/blenkernel/BKE_geometry_fields.hh
 index dd9bc9b0..17004ccf 100644
 --- a/source/blender/blenkernel/BKE_geometry_fields.hh
@@ -272,7 +412,7 @@ index 83be7601..0ed3264a 100644
                                                    const Mesh *mesh);
  bool BKE_subsurf_modifier_has_split_normals(const SubsurfModifierData *smd, const Mesh *mesh);
 diff --git a/source/blender/blenkernel/CMakeLists.txt b/source/blender/blenkernel/CMakeLists.txt
-index 48c36ac6..58363d35 100644
+index 48c36ac6..05b9f021 100644
 --- a/source/blender/blenkernel/CMakeLists.txt
 +++ b/source/blender/blenkernel/CMakeLists.txt
 @@ -4,6 +4,7 @@
@@ -283,15 +423,16 @@ index 48c36ac6..58363d35 100644
    ../ikplugin
    ../makesrna
    ../modifiers
-@@ -70,6 +71,7 @@ set(SRC
+@@ -70,6 +71,8 @@ set(SRC
    intern/bpath.cc
    intern/brush.cc
    intern/bvhutils.cc
 +  intern/bvhutils_gpu.cc
++  intern/bvhutils_nearest.cc
    intern/cachefile.cc
    intern/callbacks.cc
    intern/camera.cc
-@@ -211,6 +213,7 @@ set(SRC
+@@ -211,6 +214,7 @@ set(SRC
    intern/mesh_wrapper.cc
    intern/modifier.cc
    intern/movieclip.cc
@@ -299,7 +440,7 @@ index 48c36ac6..58363d35 100644
    intern/multires.cc
    intern/multires_reshape.cc
    intern/multires_reshape_apply_base.cc
-@@ -282,6 +285,7 @@ set(SRC
+@@ -282,6 +286,7 @@ set(SRC
    intern/subdiv_eval.cc
    intern/subdiv_foreach.cc
    intern/subdiv_mesh.cc
@@ -307,15 +448,16 @@ index 48c36ac6..58363d35 100644
    intern/subdiv_modifier.cc
    intern/subdiv_stats.cc
    intern/subdiv_topology.cc
-@@ -356,6 +360,7 @@ set(SRC
+@@ -356,6 +361,8 @@ set(SRC
    BKE_bpath.hh
    BKE_brush.hh
    BKE_bvhutils.hh
 +  BKE_bvhutils_gpu.hh
++  BKE_bvhutils_nearest.hh
    BKE_cachefile.hh
    BKE_callbacks.hh
    BKE_camera.h
-@@ -467,6 +472,7 @@ set(SRC
+@@ -467,6 +474,7 @@ set(SRC
    BKE_mesh_wrapper.hh
    BKE_modifier.hh
    BKE_movieclip.hh
@@ -823,6 +965,728 @@ index 00000000..7ae613eb
 +/** \} */
 +
 +}  // namespace blender::bke
+diff --git a/source/blender/blenkernel/intern/bvhutils_nearest.cc b/source/blender/blenkernel/intern/bvhutils_nearest.cc
+new file mode 100644
+index 00000000..ee2e654b
+--- /dev/null
++++ b/source/blender/blenkernel/intern/bvhutils_nearest.cc
+@@ -0,0 +1,716 @@
++/* SPDX-FileCopyrightText: 2026 Blender Authors
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later */
++
++/** \file
++ * \ingroup bke
++ */
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cfloat>
++#include <cmath>
++
++#include "BLI_compiler_compat.h"
++#include "BLI_kdopbvh.hh"
++#include "BLI_kdopbvh_derived.hh"
++#include "BLI_math_vector.h"
++#include "BLI_math_vector.hh"
++#include "BLI_simd.hh"
++#include "BLI_task.hh"
++#include "BLI_vector.hh"
++
++#include "BKE_bvhutils.hh"
++#include "BKE_bvhutils_nearest.hh"
++
++namespace blender::bke {
++
++#if BLI_HAVE_SSE2
++
++/* -------------------------------------------------------------------- */
++/** \name Create Tree
++ * \{ */
++
++/** Branch of the original tree, see #BLI_bvhtree_flatten. */
++struct FlatBranch {
++  struct Bounds {
++    float3 min;
++    float3 max;
++  };
++  Bounds bounds[2];
++  /** Index of a branch or `-i - 1` for the element with index `i`. */
++  int children[2];
++  int axis;
++  int children_num;
++};
++static_assert(sizeof(FlatBranch) == sizeof(uint32_t) * BVHTREE_FLAT_BRANCH_SIZE);
++
++static int positions_per_element(const NearestElementTree::ElementType element_type)
++{
++  switch (element_type) {
++    case NearestElementTree::ElementType::Bounds:
++      return 0;
++    case NearestElementTree::ElementType::Edges:
++      return 2;
++    case NearestElementTree::ElementType::Triangles:
++      return 3;
++  }
++  BLI_assert_unreachable();
++  return 0;
++}
++
++NearestElementTree::NearestElementTree(
++    const BVHTree &tree,
++    const ElementType element_type,
++    const FunctionRef<void(int index, float3 *r_positions)> get_positions)
++    : tree_(tree), element_type_(element_type)
++{
++  const int64_t flat_size = BLI_bvhtree_flat_size(&tree);
++  BLI_assert(flat_size > 0);
++  Array<FlatBranch, 0> branches(flat_size / BVHTREE_FLAT_BRANCH_SIZE, NoInitialization());
++  BLI_bvhtree_flatten(&tree, branches.as_mutable_span().cast<uint32_t>());
++
++  /* The branches are sorted by their level. Every level contains twice as many branches as the
++   * one before, except for the last one. */
++  int branch_levels_num = 1;
++  while ((int64_t(1) << branch_levels_num) - 1 < branches.size()) {
++    branch_levels_num++;
++  }
++
++  struct Level {
++    int first_branch;
++    int nodes_num;
++    int first_node = 0;
++    /** False when the children are used instead of the children of the children. */
++    bool skip_level = true;
++  };
++  Vector<Level, 32> levels;
++  const auto add_level = [&](const int branch_level, const bool skip_level) {
++    const int first_branch = (1 << branch_level) - 1;
++    const int nodes_num = std::min(1 << branch_level, int(branches.size()) - first_branch);
++    levels.append({first_branch, nodes_num, 0, skip_level});
++  };
++  /* The last two levels are combined first, so that the elements only have to be stored in the
++   * last level. When the number of levels is odd, one of them remains at the start. */
++  int branch_level = std::max(branch_levels_num - 2, 0);
++  while (true) {
++    add_level(branch_level, true);
++    if (branch_level < 2) {
++      break;
++    }
++    branch_level -= 2;
++  }
++  if (branch_level == 1) {
++    add_level(0, false);
++  }
++  std::reverse(levels.begin(), levels.end());
++  int nodes_num = 0;
++  for (Level &level : levels) {
++    level.first_node = nodes_num;
++    nodes_num += level.nodes_num;
++  }
++
++  nodes_ = Array<Node, 0>(nodes_num, NoInitialization());
++  first_node_with_elements_ = levels.last().first_node;
++  const int positions_num = positions_per_element(element_type);
++  element_positions_ = Array<Float4, 0>(int64_t(levels.last().nodes_num) * positions_num * 3,
++                                        NoInitialization());
++
++  std::atomic<bool> has_infinite_bounds = false;
++  const auto init_node = [&](const Level &level, const Level *next_level, const int node_i) {
++    const FlatBranch &branch = branches[level.first_branch + node_i];
++    Node &node = nodes_[level.first_node + node_i];
++    for (const int i : IndexRange(4)) {
++      /* The distance to these boxes is infinite, so the children are never visited. */
++      for (const int axis : IndexRange(3)) {
++        node.min[axis][i] = FLT_MAX;
++        node.max[axis][i] = -FLT_MAX;
++      }
++      node.children[i] = -1;
++    }
++    node._pad = 0;
++    const auto set_child = [&](const int i, const FlatBranch::Bounds &bounds, const int child) {
++      for (const int axis : IndexRange(3)) {
++        node.min[axis][i] = bounds.min[axis];
++        node.max[axis][i] = bounds.max[axis];
++      }
++      if (next_level) {
++        BLI_assert(child >= 0);
++        node.children[i] = child - next_level->first_branch + next_level->first_node;
++      }
++      else {
++        BLI_assert(child < 0);
++        node.children[i] = -child - 1;
++      }
++    };
++    const auto set_split = [&](const int i, const FlatBranch &split_branch) {
++      node.split_axes[i] = int8_t(split_branch.axis);
++      node.split_positions[i] = split_branch.bounds[0].max[split_branch.axis];
++    };
++    set_split(0, branch);
++    for (const int half : IndexRange(2)) {
++      node.split_axes[1 + half] = 0;
++      node.split_positions[1 + half] = 0.0f;
++      if (half >= branch.children_num) {
++        continue;
++      }
++      const int child = branch.children[half];
++      if (child < 0 || !level.skip_level) {
++        set_child(half * 2, branch.bounds[half], child);
++        continue;
++      }
++      const FlatBranch &child_branch = branches[child];
++      set_split(1 + half, child_branch);
++      for (const int i : IndexRange(child_branch.children_num)) {
++        set_child(half * 2 + i, child_branch.bounds[i], child_branch.children[i]);
++      }
++    }
++    if (next_level) {
++      return;
++    }
++    float is_finite_test = 0.0f;
++    for (const int i : IndexRange(4)) {
++      if (node.children[i] != -1) {
++        for (const int axis : IndexRange(3)) {
++          /* This is zero, or NaN if one of the values is not finite. */
++          is_finite_test += (node.min[axis][i] + node.max[axis][i]) * 0.0f;
++        }
++      }
++    }
++    if (is_finite_test != 0.0f) {
++      has_infinite_bounds.store(true, std::memory_order_relaxed);
++    }
++    if (positions_num == 0) {
++      return;
++    }
++    Float4 *element_positions = &element_positions_[int64_t(node_i) * positions_num * 3];
++    for (const int i : IndexRange(4)) {
++      /* The first child always exists. Use its positions when there are fewer elements. */
++      const int element = node.children[i] == -1 ? node.children[0] : node.children[i];
++      std::array<float3, 3> positions;
++      get_positions(element, positions.data());
++      for (const int j : IndexRange(positions_num)) {
++        for (const int axis : IndexRange(3)) {
++          element_positions[j * 3 + axis].values[i] = positions[j][axis];
++        }
++      }
++    }
++  };
++  for (const int level_i : levels.index_range()) {
++    const Level &level = levels[level_i];
++    const Level *next_level = level_i + 1 < levels.size() ? &levels[level_i + 1] : nullptr;
++    threading::parallel_for(IndexRange(level.nodes_num), 1024, [&](const IndexRange range) {
++      for (const int64_t i : range) {
++        init_node(level, next_level, int(i));
++      }
++    });
++  }
++
++  is_usable_ = !has_infinite_bounds;
++
++  for (const int i : IndexRange(4)) {
++    if (nodes_[0].children[i] == -1) {
++      continue;
++    }
++    for (const int axis : IndexRange(3)) {
++      max_coordinate_ = std::max(max_coordinate_, std::abs(nodes_[0].min[axis][i]));
++      max_coordinate_ = std::max(max_coordinate_, std::abs(nodes_[0].max[axis][i]));
++    }
++  }
++}
++
++/** \} */
++
++/* -------------------------------------------------------------------- */
++/** \name Math For Four Elements
++ *
++ * These functions do exactly the same as the ones for a single element.
++ * \{ */
++
++struct Float3x4 {
++  __m128 x, y, z;
++};
++
++BLI_INLINE __m128 select(const __m128 mask, const __m128 if_true, const __m128 if_false)
++{
++  return _mm_or_ps(_mm_and_ps(mask, if_true), _mm_andnot_ps(mask, if_false));
++}
++
++BLI_INLINE Float3x4 select(const __m128 mask, const Float3x4 &if_true, const Float3x4 &if_false)
++{
++  return {select(mask, if_true.x, if_false.x),
++          select(mask, if_true.y, if_false.y),
++          select(mask, if_true.z, if_false.z)};
++}
++
++BLI_INLINE Float3x4 operator+(const Float3x4 &a, const Float3x4 &b)
++{
++  return {_mm_add_ps(a.x, b.x), _mm_add_ps(a.y, b.y), _mm_add_ps(a.z, b.z)};
++}
++
++BLI_INLINE Float3x4 operator-(const Float3x4 &a, const Float3x4 &b)
++{
++  return {_mm_sub_ps(a.x, b.x), _mm_sub_ps(a.y, b.y), _mm_sub_ps(a.z, b.z)};
++}
++
++BLI_INLINE Float3x4 operator*(const Float3x4 &a, const __m128 b)
++{
++  return {_mm_mul_ps(a.x, b), _mm_mul_ps(a.y, b), _mm_mul_ps(a.z, b)};
++}
++
++BLI_INLINE __m128 dot(const Float3x4 &a, const Float3x4 &b)
++{
++  return _mm_add_ps(_mm_add_ps(_mm_mul_ps(a.x, b.x), _mm_mul_ps(a.y, b.y)), _mm_mul_ps(a.z, b.z));
++}
++
++template<typename T> BLI_INLINE Float3x4 load(const T *data)
++{
++  return {_mm_load_ps(reinterpret_cast<const float *>(data + 0)),
++          _mm_load_ps(reinterpret_cast<const float *>(data + 1)),
++          _mm_load_ps(reinterpret_cast<const float *>(data + 2))};
++}
++
++/** Same as #closest_to_line_segment_v3. */
++BLI_INLINE Float3x4 closest_on_edges(const Float3x4 &p, const Float3x4 &a, const Float3x4 &b)
++{
++  const __m128 zero = _mm_setzero_ps();
++  const Float3x4 ab = b - a;
++  const __m128 factor = _mm_div_ps(dot(ab, p - a), dot(ab, ab));
++  Float3x4 result = a + ab * factor;
++  result = select(_mm_cmpge_ps(factor, _mm_set1_ps(1.0f)), b, result);
++  result = select(_mm_cmple_ps(factor, zero), a, result);
++  const __m128 is_point = _mm_and_ps(
++      _mm_and_ps(_mm_cmpeq_ps(ab.x, zero), _mm_cmpeq_ps(ab.y, zero)), _mm_cmpeq_ps(ab.z, zero));
++  return select(is_point, a, result);
++}
++
++/** Same as #closest_on_tri_to_point_v3. */
++BLI_INLINE Float3x4 closest_on_triangles(const Float3x4 &p,
++                                         const Float3x4 &a,
++                                         const Float3x4 &b,
++                                         const Float3x4 &c)
++{
++  const __m128 zero = _mm_setzero_ps();
++  const Float3x4 ab = b - a;
++  const Float3x4 ac = c - a;
++  const Float3x4 ap = p - a;
++  const Float3x4 bp = p - b;
++  const Float3x4 cp = p - c;
++  const __m128 d1 = dot(ab, ap);
++  const __m128 d2 = dot(ac, ap);
++  const __m128 d3 = dot(ab, bp);
++  const __m128 d4 = dot(ac, bp);
++  const __m128 d5 = dot(ab, cp);
++  const __m128 d6 = dot(ac, cp);
++  const __m128 vc = _mm_sub_ps(_mm_mul_ps(d1, d4), _mm_mul_ps(d3, d2));
++  const __m128 vb = _mm_sub_ps(_mm_mul_ps(d5, d2), _mm_mul_ps(d1, d6));
++  const __m128 va = _mm_sub_ps(_mm_mul_ps(d3, d6), _mm_mul_ps(d5, d4));
++
++  /* The original function returns at the first condition that is true. So start with the last one
++   * here and replace the result afterwards. */
++
++  /* Inside of the triangle. */
++  const __m128 denominator = _mm_div_ps(_mm_set1_ps(1.0f), _mm_add_ps(_mm_add_ps(va, vb), vc));
++  Float3x4 result = a + ab * _mm_mul_ps(vb, denominator) + ac * _mm_mul_ps(vc, denominator);
++  {
++    /* On the edge BC. */
++    const __m128 d43 = _mm_sub_ps(d4, d3);
++    const __m128 d56 = _mm_sub_ps(d5, d6);
++    const __m128 length_sq = _mm_add_ps(d43, d56);
++    const Float3x4 on_edge = (c - b) * _mm_div_ps(d43, length_sq) + b;
++    const __m128 mask = _mm_and_ps(_mm_cmple_ps(va, zero),
++                                   _mm_and_ps(_mm_cmpge_ps(d43, zero), _mm_cmpge_ps(d56, zero)));
++    result = select(mask, select(_mm_cmpeq_ps(length_sq, zero), b, on_edge), result);
++  }
++  {
++    /* On the edge AC. */
++    const __m128 length_sq = _mm_sub_ps(d2, d6);
++    const Float3x4 on_edge = a + ac * _mm_div_ps(d2, length_sq);
++    const __m128 mask = _mm_and_ps(_mm_cmple_ps(vb, zero),
++                                   _mm_and_ps(_mm_cmpge_ps(d2, zero), _mm_cmple_ps(d6, zero)));
++    result = select(mask, select(_mm_cmpeq_ps(length_sq, zero), a, on_edge), result);
++  }
++  result = select(_mm_and_ps(_mm_cmpge_ps(d6, zero), _mm_cmple_ps(d5, d6)), c, result);
++  {
++    /* On the edge AB. */
++    const __m128 length_sq = _mm_sub_ps(d1, d3);
++    const Float3x4 on_edge = a + ab * _mm_div_ps(d1, length_sq);
++    const __m128 mask = _mm_and_ps(_mm_cmple_ps(vc, zero),
++                                   _mm_and_ps(_mm_cmpge_ps(d1, zero), _mm_cmple_ps(d3, zero)));
++    result = select(mask, select(_mm_cmpeq_ps(length_sq, zero), a, on_edge), result);
++  }
++  result = select(_mm_and_ps(_mm_cmpge_ps(d3, zero), _mm_cmple_ps(d4, d3)), b, result);
++  result = select(_mm_and_ps(_mm_cmple_ps(d1, zero), _mm_cmple_ps(d2, zero)), a, result);
++  return result;
++}
++
++/** Squared distances to four bounding boxes. */
++template<typename Node>
++BLI_INLINE __m128 distances_to_bounds_sq(const Node &node, const Float3x4 &position)
++{
++  const __m128 zero = _mm_setzero_ps();
++  const Float3x4 to_min = load(node.min) - position;
++  const Float3x4 to_max = position - load(node.max);
++  const Float3x4 offset{_mm_max_ps(_mm_max_ps(to_min.x, to_max.x), zero),
++                        _mm_max_ps(_mm_max_ps(to_min.y, to_max.y), zero),
++                        _mm_max_ps(_mm_max_ps(to_min.z, to_max.z), zero)};
++  return dot(offset, offset);
++}
++
++/** Position on each of the four elements that is closest to the given position. */
++template<NearestElementTree::ElementType Type, typename Float4>
++BLI_INLINE Float3x4 closest_on_elements(const Float3x4 &position, const Float4 *element_positions)
++{
++  static_assert(Type != NearestElementTree::ElementType::Bounds);
++  if constexpr (Type == NearestElementTree::ElementType::Edges) {
++    return closest_on_edges(position, load(element_positions), load(element_positions + 3));
++  }
++  else {
++    return closest_on_triangles(position,
++                                load(element_positions),
++                                load(element_positions + 3),
++                                load(element_positions + 6));
++  }
++}
++
++/** \} */
++
++/* -------------------------------------------------------------------- */
++/** \name Find Nearest
++ * \{ */
++
++/**
++ * The order in which the children have to be visited, so that they are visited in the same order
++ * as in the original tree.
++ */
++template<typename Node>
++BLI_INLINE const std::array<int8_t, 4> &get_children_order(const Node &node,
++                                                           const float3 &position)
++{
++  static constexpr std::array<std::array<int8_t, 4>, 8> orders = {{
++      {0, 1, 2, 3},
++      {2, 3, 0, 1},
++      {1, 0, 2, 3},
++      {2, 3, 1, 0},
++      {0, 1, 3, 2},
++      {3, 2, 0, 1},
++      {1, 0, 3, 2},
++      {3, 2, 1, 0},
++  }};
++  const auto use_second_first = [&](const int i) {
++    return int(!(position[node.split_axes[i]] <= node.split_positions[i]));
++  };
++  return orders[use_second_first(0) | (use_second_first(1) << 1) | (use_second_first(2) << 2)];
++}
++
++template<NearestElementTree::ElementType Type>
++bool NearestElementTree::find(const float3 &position,
++                              const float max_distance_sq,
++                              BVHTreeNearest &r_nearest,
++                              Hint &r_hint) const
++{
++  struct Item {
++    int node;
++    float distance_sq;
++  };
++  /* Every level of the tree adds at most three items that remain while the next level is visited.
++   */
++  std::array<Item, 64> stack;
++  int stack_size = 0;
++
++  const Float3x4 position_x4{
++      _mm_set1_ps(position.x), _mm_set1_ps(position.y), _mm_set1_ps(position.z)};
++  float nearest_distance_sq = max_distance_sq;
++  int nearest_node = -1;
++  int nearest_child = -1;
++
++  int node_i = 0;
++  while (true) {
++    const Node &node = nodes_[node_i];
++    const __m128 bounds_distances_sq = distances_to_bounds_sq(node, position_x4);
++    const __m128 is_near = _mm_cmplt_ps(bounds_distances_sq, _mm_set1_ps(nearest_distance_sq));
++    int near_mask = _mm_movemask_ps(is_near);
++    if (near_mask == 0) {
++      /* Nothing to do. */
++    }
++    else if (node_i < first_node_with_elements_) {
++      alignas(16) float distances_sq[4];
++      _mm_store_ps(distances_sq, bounds_distances_sq);
++      const std::array<int8_t, 4> &order = get_children_order(node, position);
++      for (int i = 3; i >= 0; i--) {
++        const int child = order[i];
++        stack[stack_size] = {node.children[child], distances_sq[child]};
++        stack_size += (near_mask >> child) & 1;
++      }
++    }
++    else if constexpr (Type == ElementType::Bounds) {
++      alignas(16) float distances_sq[4];
++      _mm_store_ps(distances_sq, bounds_distances_sq);
++      for (const int child : get_children_order(node, position)) {
++        if (distances_sq[child] < nearest_distance_sq) {
++          nearest_distance_sq = distances_sq[child];
++          nearest_node = node_i;
++          nearest_child = child;
++        }
++      }
++    }
++    else {
++      const int64_t positions_start = int64_t(node_i - first_node_with_elements_) *
++                                      (Type == ElementType::Edges ? 6 : 9);
++      const Float3x4 closest = closest_on_elements<Type>(position_x4,
++                                                         &element_positions_[positions_start]);
++      const Float3x4 offset = closest - position_x4;
++      const __m128 distances_sq_x4 = dot(offset, offset);
++      near_mask = _mm_movemask_ps(
++          _mm_and_ps(is_near, _mm_cmplt_ps(distances_sq_x4, _mm_set1_ps(nearest_distance_sq))));
++      if (near_mask != 0) {
++        alignas(16) float distances_sq[4];
++        alignas(16) float distances_to_bounds_sq[4];
++        _mm_store_ps(distances_sq, distances_sq_x4);
++        _mm_store_ps(distances_to_bounds_sq, bounds_distances_sq);
++        for (const int child : get_children_order(node, position)) {
++          if (distances_to_bounds_sq[child] < nearest_distance_sq &&
++              distances_sq[child] < nearest_distance_sq)
++          {
++            nearest_distance_sq = distances_sq[child];
++            nearest_child = child;
++          }
++        }
++        nearest_node = node_i;
++        alignas(16) float coordinates[3][4];
++        _mm_store_ps(coordinates[0], closest.x);
++        _mm_store_ps(coordinates[1], closest.y);
++        _mm_store_ps(coordinates[2], closest.z);
++        for (const int axis : IndexRange(3)) {
++          r_nearest.co[axis] = coordinates[axis][nearest_child];
++        }
++      }
++    }
++
++    while (true) {
++      if (stack_size == 0) {
++        if (nearest_node == -1) {
++          return false;
++        }
++        const Node &result_node = nodes_[nearest_node];
++        r_nearest.index = result_node.children[nearest_child];
++        r_nearest.dist_sq = nearest_distance_sq;
++        if constexpr (Type == ElementType::Bounds) {
++          for (const int axis : IndexRange(3)) {
++            /* Same as in #BLI_bvhtree_find_nearest and #calc_nearest_point_squared. */
++            const float projected = dot_v3v3(position, bvhtree_kdop_axes[axis]);
++            r_nearest.co[axis] = std::min(
++                result_node.max[axis][nearest_child],
++                std::max(result_node.min[axis][nearest_child], projected));
++          }
++        }
++        r_hint.node = nearest_node;
++        return true;
++      }
++      const Item &item = stack[--stack_size];
++      if (item.distance_sq < nearest_distance_sq) {
++        node_i = item.node;
++        break;
++      }
++    }
++  }
++}
++
++/**
++ * There is always an element that is closer than this limit. The distance has to be a bit larger
++ * than the distance to any element and to all the bounding boxes that contain it.
++ */
++template<NearestElementTree::ElementType Type>
++float NearestElementTree::distance_limit_sq(const float3 &position, const Hint hint) const
++{
++  const Float3x4 position_x4{
++      _mm_set1_ps(position.x), _mm_set1_ps(position.y), _mm_set1_ps(position.z)};
++  alignas(16) float distances_sq[4];
++  float margin = 0.0f;
++  if constexpr (Type == ElementType::Bounds) {
++    _mm_store_ps(distances_sq, distances_to_bounds_sq(nodes_[hint.node], position_x4));
++  }
++  else {
++    const int64_t positions_start = int64_t(hint.node - first_node_with_elements_) *
++                                    (Type == ElementType::Edges ? 6 : 9);
++    const Float3x4 offset = closest_on_elements<Type>(position_x4,
++                                                      &element_positions_[positions_start]) -
++                            position_x4;
++    _mm_store_ps(distances_sq, dot(offset, offset));
++    /* The closest position on an element is not exact, so it may be outside of the bounds. */
++    margin = 2e-6f * std::max({max_coordinate_,
++                               std::abs(position.x),
++                               std::abs(position.y),
++                               std::abs(position.z)});
++  }
++  float min_distance_sq = FLT_MAX;
++  for (const float distance_sq : distances_sq) {
++    if (distance_sq < min_distance_sq) {
++      min_distance_sq = distance_sq;
++    }
++  }
++  const float distance = std::sqrt(min_distance_sq) * 1.00001f + margin;
++  return distance * distance + FLT_MIN;
++}
++
++template<NearestElementTree::ElementType Type>
++void NearestElementTree::find_nearest(const float3 &position,
++                                      BVHTreeNearest &nearest,
++                                      Hint &hint) const
++{
++  if (UNLIKELY(
++          !(std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z))))
++  {
++    if constexpr (Type == ElementType::Bounds) {
++      /* Some element is found in this case, but it depends on details of the original function. */
++      BLI_bvhtree_find_nearest(&tree_, position, &nearest, nullptr, nullptr);
++    }
++    return;
++  }
++  const float max_distance_sq = nearest.dist_sq;
++  if (hint.node != -1) {
++    const float limit_sq = this->distance_limit_sq<Type>(position, hint);
++    if (limit_sq < max_distance_sq) {
++      if (this->find<Type>(position, limit_sq, nearest, hint)) {
++        return;
++      }
++    }
++  }
++  this->find<Type>(position, max_distance_sq, nearest, hint);
++}
++
++void NearestElementTree::find_nearest(const float3 &position,
++                                      BVHTreeNearest &nearest,
++                                      Hint &hint) const
++{
++  switch (element_type_) {
++    case ElementType::Bounds:
++      this->find_nearest<ElementType::Bounds>(position, nearest, hint);
++      break;
++    case ElementType::Edges:
++      this->find_nearest<ElementType::Edges>(position, nearest, hint);
++      break;
++    case ElementType::Triangles:
++      this->find_nearest<ElementType::Triangles>(position, nearest, hint);
++      break;
++  }
++}
++
++/** \} */
++
++/* -------------------------------------------------------------------- */
++/** \name Access Tree
++ * \{ */
++
++static const NearestElementTree *tree_for_lookups(
++    const BVHTree *tree,
++    const NearestElementTree::ElementType element_type,
++    const int64_t lookups_num,
++    const FunctionRef<void(int index, float3 *r_positions)> get_positions)
++{
++  if (!tree) {
++    return nullptr;
++  }
++  const auto get_tree = [&]() {
++    return static_cast<const NearestElementTree *>(BLI_bvhtree_derived_data_get(tree));
++  };
++  if (const NearestElementTree *nearest_tree = get_tree()) {
++    return nearest_tree->is_usable() ? nearest_tree : nullptr;
++  }
++  /* Creating the other tree takes about as long as looking up this many positions in the original
++   * one. There is no benefit when there are only a few elements. */
++  const int64_t elements_num = BLI_bvhtree_get_len(tree);
++  const int64_t min_lookups_num = std::max<int64_t>(32, elements_num / 32);
++  if (elements_num < 64 || BLI_bvhtree_lookups_num_add(tree, lookups_num) < min_lookups_num) {
++    return nullptr;
++  }
++  if (BLI_bvhtree_flat_size(tree) == 0) {
++    return nullptr;
++  }
++  BLI_bvhtree_derived_data_ensure(
++      tree,
++      [&]() -> void * {
++        return MEM_new<NearestElementTree>(__func__, *tree, element_type, get_positions);
++      },
++      [](void *data) { MEM_delete(static_cast<NearestElementTree *>(data)); });
++  const NearestElementTree *nearest_tree = get_tree();
++  return nearest_tree->is_usable() ? nearest_tree : nullptr;
++}
++
++#else
++
++static const NearestElementTree *tree_for_lookups(
++    const BVHTree * /*tree*/,
++    const NearestElementTree::ElementType /*element_type*/,
++    const int64_t /*lookups_num*/,
++    const FunctionRef<void(int index, float3 *r_positions)> /*get_positions*/)
++{
++  return nullptr;
++}
++
++void NearestElementTree::find_nearest(const float3 & /*position*/,
++                                      BVHTreeNearest & /*nearest*/,
++                                      Hint & /*hint*/) const
++{
++  BLI_assert_unreachable();
++}
++
++#endif
++
++const NearestElementTree *nearest_element_tree_for_lookups(const BVHTreeFromMesh &tree_data,
++                                                           const int64_t lookups_num)
++{
++  using ElementType = NearestElementTree::ElementType;
++  if (!tree_data.corner_tris.is_empty()) {
++    return tree_for_lookups(
++        tree_data.tree,
++        ElementType::Triangles,
++        lookups_num,
++        [&](const int i, float3 *r_positions) {
++          for (const int j : IndexRange(3)) {
++            const int corner = tree_data.corner_tris[i][j];
++            r_positions[j] = tree_data.vert_positions[tree_data.corner_verts[corner]];
++          }
++        });
++  }
++  if (!tree_data.edges.is_empty()) {
++    return tree_for_lookups(
++        tree_data.tree, ElementType::Edges, lookups_num, [&](const int i, float3 *r_positions) {
++          r_positions[0] = tree_data.vert_positions[tree_data.edges[i][0]];
++          r_positions[1] = tree_data.vert_positions[tree_data.edges[i][1]];
++        });
++  }
++  if (tree_data.nearest_callback) {
++    return nullptr;
++  }
++  return tree_for_lookups(
++      tree_data.tree, ElementType::Bounds, lookups_num, [](int /*i*/, float3 * /*r*/) {});
++}
++
++const NearestElementTree *nearest_element_tree_for_lookups(const BVHTreeFromPointCloud &tree_data,
++                                                           const int64_t lookups_num)
++{
++  if (tree_data.nearest_callback) {
++    return nullptr;
++  }
++  return tree_for_lookups(tree_data.tree,
++                          NearestElementTree::ElementType::Bounds,
++                          lookups_num,
++                          [](int /*i*/, float3 * /*r*/) {});
++}
++
++int64_t nearest_element_tree_grain_size(const int64_t elements_num)
++{
++  if (elements_num < 256) {
++    return 512;
++  }
++  if (elements_num < 16 * 1024) {
++    return 256;
++  }
++  return 32;
++}
++
++/** \} */
++
++}  // namespace blender::bke
 diff --git a/source/blender/blenkernel/intern/geometry_fields.cc b/source/blender/blenkernel/intern/geometry_fields.cc
 index 5a920d9d..9a56a2f4 100644
 --- a/source/blender/blenkernel/intern/geometry_fields.cc
@@ -1072,10 +1936,10 @@ index ae109e86..1491a9a2 100644
    if (subdiv_mesh != mesh) {
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..571ae082
+index 00000000..007d046b
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1533 @@
+@@ -0,0 +1,1535 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -2577,6 +3441,8 @@ index 00000000..571ae082
 +  Statistics &statistics = get_statistics();
 +  io::serialize::DictionaryValue root;
 +  root.append_bool("is_available", is_available());
++  /* Allows scripts to find out what this version supports. */
++  root.append_array("features")->append_str("pause_while_moving");
 +  add_device_statistics(root, "gpu", statistics.gpu);
 +  add_device_statistics(root, "cpu", statistics.cpu);
 +  root.append_int("compiled_shaders", statistics.compiled_shaders);
@@ -3012,42 +3878,291 @@ index 82f35a5c..2c91b249 100644
  
  /**
   * Find nearest node to the given coordinates
+diff --git a/source/blender/blenlib/BLI_kdopbvh_derived.hh b/source/blender/blenlib/BLI_kdopbvh_derived.hh
+new file mode 100644
+index 00000000..793fe070
+--- /dev/null
++++ b/source/blender/blenlib/BLI_kdopbvh_derived.hh
+@@ -0,0 +1,35 @@
++/* SPDX-FileCopyrightText: 2026 Blender Authors
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++
++/** \file
++ * \ingroup bli
++ *
++ * Data that is computed from a #BVHTree and has the same lifetime.
++ */
++
++#include "BLI_function_ref.hh"
++#include "BLI_sys_types.h"
++
++namespace blender {
++
++struct BVHTree;
++
++/** \return Data that has been created with #BLI_bvhtree_derived_data_ensure or null. */
++const void *BLI_bvhtree_derived_data_get(const BVHTree *tree);
++/**
++ * Create data that is freed together with the tree or when the tree changes. Does nothing when it
++ * exists already. Like the function above, this can be used in multiple threads at the same time.
++ */
++void BLI_bvhtree_derived_data_ensure(const BVHTree *tree,
++                                     FunctionRef<void *()> create_fn,
++                                     void (*free_fn)(void *data));
++
++/**
++ * Remember that positions have been looked up in the tree.
++ * \return Number of positions that have been looked up in total.
++ */
++int64_t BLI_bvhtree_lookups_num_add(const BVHTree *tree, int64_t lookups_num);
++
++}  // namespace blender
+diff --git a/source/blender/blenlib/CMakeLists.txt b/source/blender/blenlib/CMakeLists.txt
+index 2ea77fa1..cf00d3d4 100644
+--- a/source/blender/blenlib/CMakeLists.txt
++++ b/source/blender/blenlib/CMakeLists.txt
+@@ -270,6 +270,7 @@ set(SRC
+   BLI_iterator.h
+   BLI_jitter_2d.h
+   BLI_kdopbvh.hh
++  BLI_kdopbvh_derived.hh
+   BLI_kdtree.hh
+   BLI_kdtree_types.hh
+   BLI_lasso_2d.hh
 diff --git a/source/blender/blenlib/intern/BLI_kdopbvh.cc b/source/blender/blenlib/intern/BLI_kdopbvh.cc
-index 0fdddf21..1b208fa3 100644
+index 0fdddf21..338e9fc9 100644
 --- a/source/blender/blenlib/intern/BLI_kdopbvh.cc
 +++ b/source/blender/blenlib/intern/BLI_kdopbvh.cc
-@@ -24,6 +24,7 @@
+@@ -24,16 +24,26 @@
   */
  
  #include <algorithm>
++#include <array>
 +#include <atomic>
++#include <mutex>
++
++#include "atomic_ops.h"
  
  #include "MEM_guardedalloc.h"
  
-@@ -34,6 +35,7 @@
+ #include "BLI_alloca.h"
++#include "BLI_array.hh"
+ #include "BLI_heap_simple.h"
+ #include "BLI_kdopbvh.hh"
++#include "BLI_kdopbvh_derived.hh"
+ #include "BLI_math_geom.h"
  #include "BLI_math_vector_types.hh"
++#include "BLI_mutex.hh"
++#include "BLI_simd.hh"
  #include "BLI_stack.h"
  #include "BLI_task.h"
 +#include "BLI_task.hh"
  #include "BLI_utildefines.h"
  
  #include "BLI_strict_flags.h" /* IWYU pragma: keep. Keep last. */
-@@ -88,11 +90,12 @@ struct BVHTree {
+@@ -88,11 +98,15 @@ struct BVHTree {
    axis_t start_axis, stop_axis; /* bvhtree_kdop_axes array indices according to axis */
    axis_t axis;                  /* KDOP type (6 => OBB, 7 => AABB, ...) */
    char tree_type;               /* type of tree (4 => quad-tree). */
 +  uint64_t uid;                 /* Never used by another tree. */
++  void *derived_data;           /* See #BLI_bvhtree_derived_data_ensure. */
++  void (*derived_data_free)(void *data);
++  int64_t lookups_num; /* See #BLI_bvhtree_lookups_num_add. */
  };
  
  /* optimization, ensure we stay small */
 -BLI_STATIC_ASSERT((sizeof(void *) == 8 && sizeof(BVHTree) <= 48) ||
 -                      (sizeof(void *) == 4 && sizeof(BVHTree) <= 32),
-+BLI_STATIC_ASSERT((sizeof(void *) == 8 && sizeof(BVHTree) <= 56) ||
-+                      (sizeof(void *) == 4 && sizeof(BVHTree) <= 40),
++BLI_STATIC_ASSERT((sizeof(void *) == 8 && sizeof(BVHTree) <= 80) ||
++                      (sizeof(void *) == 4 && sizeof(BVHTree) <= 56),
                    "over sized")
  
  /* avoid duplicating vars in BVHOverlapData_Thread */
-@@ -870,6 +873,8 @@ BVHTree *BLI_bvhtree_new(int maxsize, float epsilon, char tree_type, char axis)
+@@ -851,6 +865,181 @@ static void non_recursive_bvh_div_nodes(const BVHTree *tree,
+ 
+ /** \} */
+ 
++/* -------------------------------------------------------------------- */
++/** \name Construction of Binary Trees
++ *
++ * Creates exactly the same tree as #non_recursive_bvh_div_nodes when there are two children per
++ * branch and when only the x, y and z axes are used. That takes less time because the bounds of
++ * the leafs are sorted instead of pointers to them, and because one half of the tree is finished
++ * before the other one is started. So most of the memory that is used is in the cache already.
++ * \{ */
++
++struct alignas(16) BinaryTreeLeaf {
++  float min[3];
++  int index;
++  float max[3];
++  int _pad;
++};
++
++struct BinaryTreeBuilder {
++  BVHBuildHelper helper;
++  MutableSpan<BinaryTreeLeaf> leafs;
++  BVHNode *leaf_nodes;
++  /** The first branch has the index 1. */
++  BVHNode *branches_array;
++};
++
++/** Same as #refit_kdop_hull. */
++static void binary_tree_calc_bounds(const Span<BinaryTreeLeaf> leafs, float r_bv[6])
++{
++#if BLI_HAVE_SSE2
++  const __m128 mask = _mm_castsi128_ps(_mm_setr_epi32(-1, -1, -1, 0));
++  __m128 min_x4 = _mm_set1_ps(FLT_MAX);
++  __m128 max_x4 = _mm_set1_ps(-FLT_MAX);
++  for (const BinaryTreeLeaf &leaf : leafs) {
++    min_x4 = _mm_min_ps(min_x4, _mm_and_ps(mask, _mm_load_ps(leaf.min)));
++    max_x4 = _mm_max_ps(max_x4, _mm_and_ps(mask, _mm_load_ps(leaf.max)));
++  }
++  alignas(16) float min[4];
++  alignas(16) float max[4];
++  _mm_store_ps(min, min_x4);
++  _mm_store_ps(max, max_x4);
++#else
++  float min[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
++  float max[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
++  for (const BinaryTreeLeaf &leaf : leafs) {
++    for (int axis = 0; axis < 3; axis++) {
++      min[axis] = std::min(leaf.min[axis], min[axis]);
++      max[axis] = std::max(leaf.max[axis], max[axis]);
++    }
++  }
++#endif
++  for (int axis = 0; axis < 3; axis++) {
++    r_bv[axis * 2] = min[axis];
++    r_bv[axis * 2 + 1] = max[axis];
++  }
++}
++
++/** Same as #partition_nth_element. */
++static void binary_tree_partition(
++    MutableSpan<BinaryTreeLeaf> leafs, int begin, int end, const int n, const int axis)
++{
++  while (end - begin > 3) {
++    /* Same as #bvh_medianof3. */
++    const float value_lo = leafs[begin].max[axis];
++    const float value_mid = leafs[(begin + end) / 2].max[axis];
++    const float value_hi = leafs[end - 1].max[axis];
++    float pivot;
++    if (value_mid < value_lo) {
++      pivot = (value_hi < value_mid) ? value_mid : ((value_hi < value_lo) ? value_hi : value_lo);
++    }
++    else if (value_hi < value_mid) {
++      pivot = (value_hi < value_lo) ? value_lo : value_hi;
++    }
++    else {
++      pivot = value_mid;
++    }
++    /* Same as #bvh_partition. */
++    int i = begin;
++    int j = end;
++    while (true) {
++      while (leafs[i].max[axis] < pivot) {
++        i++;
++      }
++      j--;
++      while (pivot < leafs[j].max[axis]) {
++        j--;
++      }
++      if (!(i < j)) {
++        break;
++      }
++      std::swap(leafs[i], leafs[j]);
++      i++;
++    }
++    if (i <= n) {
++      begin = i;
++    }
++    else {
++      end = i;
++    }
++  }
++  /* Same as #bvh_insertionsort. */
++  for (int i = begin; i < end; i++) {
++    const BinaryTreeLeaf leaf = leafs[i];
++    int j = i;
++    while (j != begin && leaf.max[axis] < leafs[j - 1].max[axis]) {
++      leafs[j] = leafs[j - 1];
++      j--;
++    }
++    leafs[j] = leaf;
++  }
++}
++
++/** Same as #non_recursive_bvh_div_nodes_task_cb, but also initializes everything below. */
++static void binary_tree_build_branch(const BinaryTreeBuilder &builder,
++                                     const int branch_i,
++                                     const int depth,
++                                     const IndexRange leafs_range)
++{
++  BVHNode &branch = builder.branches_array[branch_i];
++  binary_tree_calc_bounds(builder.leafs.slice(leafs_range), branch.bv);
++  branch.main_axis = get_largest_axis(branch.bv) / 2;
++  branch.node_num = 2;
++
++  const int first_child_i = branch_i * 2;
++  const int first_of_next_level = 1 << depth;
++  const int begin = int(leafs_range.first());
++  const int end = int(leafs_range.one_after_last());
++  const int middle = implicit_leafs_index(
++      &builder.helper, depth + 1, first_child_i + 1 - first_of_next_level);
++  binary_tree_partition(builder.leafs, begin, end, middle, branch.main_axis);
++
++  const auto build_child = [&](const int child_i, const IndexRange child_leafs_range) {
++    BVHNode *child;
++    if (child_leafs_range.size() == 1) {
++      child = &builder.leaf_nodes[builder.leafs[child_leafs_range.first()].index];
++    }
++    else {
++      child = &builder.branches_array[first_child_i + child_i];
++      binary_tree_build_branch(builder, first_child_i + child_i, depth + 1, child_leafs_range);
++    }
++    child->parent = &branch;
++    branch.children[child_i] = child;
++  };
++  threading::parallel_invoke(
++      leafs_range.size() > 4 * KDOPBVH_THREAD_LEAF_THRESHOLD,
++      [&]() { build_child(0, IndexRange::from_begin_end(begin, middle)); },
++      [&]() { build_child(1, IndexRange::from_begin_end(middle, end)); });
++}
++
++static void build_binary_tree(BVHTree *tree)
++{
++  const int leafs_num = tree->leaf_num;
++  Array<BinaryTreeLeaf, 32> leafs(leafs_num, NoInitialization());
++  threading::parallel_for(leafs.index_range(), 4096, [&](const IndexRange range) {
++    for (const int64_t i : range) {
++      const float *bv = tree->nodearray[i].bv;
++      leafs[i] = {{bv[0], bv[2], bv[4]}, int(i), {bv[1], bv[3], bv[5]}, 0};
++    }
++  });
++
++  BinaryTreeBuilder builder;
++  build_implicit_tree_helper(tree, &builder.helper);
++  builder.leafs = leafs;
++  builder.leaf_nodes = tree->nodearray;
++  builder.branches_array = tree->nodearray + (leafs_num - 1);
++  builder.branches_array[1].parent = nullptr;
++  binary_tree_build_branch(builder, 1, 1, leafs.index_range());
++
++  threading::parallel_for(leafs.index_range(), 4096, [&](const IndexRange range) {
++    for (const int64_t i : range) {
++      tree->nodes[i] = &tree->nodearray[leafs[i].index];
++    }
++  });
++}
++
++/** \} */
++
+ /* -------------------------------------------------------------------- */
+ /** \name BLI_bvhtree API
+  * \{ */
+@@ -870,6 +1059,8 @@ BVHTree *BLI_bvhtree_new(int maxsize, float epsilon, char tree_type, char axis)
    epsilon = max_ff(FLT_EPSILON, epsilon);
  
    if (tree) {
@@ -3056,13 +4171,89 @@ index 0fdddf21..1b208fa3 100644
      tree->epsilon = epsilon;
      tree->tree_type = tree_type;
      tree->axis = axis;
-@@ -1065,6 +1070,46 @@ void BLI_bvhtree_get_bounding_box(const BVHTree *tree, float r_bb_min[3], float
+@@ -926,9 +1117,18 @@ fail:
+   return nullptr;
+ }
+ 
++static void bvhtree_free_derived_data(BVHTree *tree)
++{
++  if (tree->derived_data) {
++    tree->derived_data_free(tree->derived_data);
++    tree->derived_data = nullptr;
++  }
++}
++
+ void BLI_bvhtree_free(BVHTree *tree)
+ {
+   if (tree) {
++    bvhtree_free_derived_data(tree);
+     MEM_SAFE_DELETE(tree->nodes);
+     MEM_SAFE_DELETE(tree->nodearray);
+     MEM_SAFE_DELETE(tree->nodebv);
+@@ -946,8 +1146,13 @@ void BLI_bvhtree_balance(BVHTree *tree)
+   BLI_assert(tree->branch_num == 0);
+ 
+   /* Build the implicit tree */
+-  non_recursive_bvh_div_nodes(
+-      tree, tree->nodearray + (tree->leaf_num - 1), leafs_array, tree->leaf_num);
++  if (tree->tree_type == 2 && tree->axis == 6 && tree->leaf_num > 1) {
++    build_binary_tree(tree);
++  }
++  else {
++    non_recursive_bvh_div_nodes(
++        tree, tree->nodearray + (tree->leaf_num - 1), leafs_array, tree->leaf_num);
++  }
+ 
+   /* current code expects the branches to be linked to the nodes array
+    * we perform that linkage here */
+@@ -1030,6 +1235,8 @@ void BLI_bvhtree_update_tree(BVHTree *tree)
+   BVHNode **root = tree->nodes + tree->leaf_num;
+   BVHNode **index = tree->nodes + tree->leaf_num + tree->branch_num - 1;
+ 
++  bvhtree_free_derived_data(tree);
++
+   for (; index >= root; index--) {
+     node_join(tree, *index);
+   }
+@@ -1065,6 +1272,78 @@ void BLI_bvhtree_get_bounding_box(const BVHTree *tree, float r_bb_min[3], float
    }
  }
  
 +uint64_t BLI_bvhtree_get_uid(const BVHTree *tree)
 +{
 +  return tree->uid;
++}
++
++const void *BLI_bvhtree_derived_data_get(const BVHTree *tree)
++{
++  return atomic_load_ptr(&tree->derived_data);
++}
++
++void BLI_bvhtree_derived_data_ensure(const BVHTree *tree,
++                                     const FunctionRef<void *()> create_fn,
++                                     void (*free_fn)(void *data))
++{
++  if (BLI_bvhtree_derived_data_get(tree)) {
++    return;
++  }
++  /* Data is created rarely, so different trees can share a mutex. */
++  static std::array<Mutex, 16> mutexes;
++  std::scoped_lock lock{mutexes[tree->uid % mutexes.size()]};
++  if (BLI_bvhtree_derived_data_get(tree)) {
++    return;
++  }
++  /* Don't start working on something else that may need the same mutex. */
++  threading::isolate_task([&]() {
++    BVHTree *mutable_tree = const_cast<BVHTree *>(tree);
++    void *data = create_fn();
++    mutable_tree->derived_data_free = free_fn;
++    atomic_store_ptr(&mutable_tree->derived_data, data);
++  });
++}
++
++int64_t BLI_bvhtree_lookups_num_add(const BVHTree *tree, const int64_t lookups_num)
++{
++  return atomic_add_and_fetch_int64(&const_cast<BVHTree *>(tree)->lookups_num, lookups_num);
 +}
 +
 +int64_t BLI_bvhtree_flat_size(const BVHTree *tree)
@@ -3116,6 +4307,39 @@ index 824e7a77..cf017927 100644
        if (object->type == OB_MESH) {
          Mesh *mesh = id_cast<Mesh *>(object->data);
          if (mesh->runtime->subsurf_runtime_data == backup.runtime) {
+diff --git a/source/blender/editors/transform/CMakeLists.txt b/source/blender/editors/transform/CMakeLists.txt
+index f37d2bea..1c84166e 100644
+--- a/source/blender/editors/transform/CMakeLists.txt
++++ b/source/blender/editors/transform/CMakeLists.txt
+@@ -6,6 +6,7 @@ set(INC
+   ../include
+   ../../ikplugin
+   ../../makesrna
++  ../../modifiers
+   # RNA_prototypes.hh
+   ${CMAKE_BINARY_DIR}/source/blender/makesrna
+ )
+diff --git a/source/blender/editors/transform/transform_ops.cc b/source/blender/editors/transform/transform_ops.cc
+index 89548353..219e1038 100644
+--- a/source/blender/editors/transform/transform_ops.cc
++++ b/source/blender/editors/transform/transform_ops.cc
+@@ -23,6 +23,8 @@
+ #include "BKE_scene.hh"
+ #include "BKE_screen.hh"
+ 
++#include "MOD_nodes.hh"
++
+ #include "RNA_access.hh"
+ #include "RNA_define.hh"
+ #include "RNA_enum_types.hh"
+@@ -372,6 +374,7 @@ static void transformops_exit(bContext *C, wmOperator *op)
+   MEM_delete(t);
+   op->customdata = nullptr;
+   G.moving = 0;
++  nodes_modifiers_resume_after_moving(*CTX_data_main(C));
+ }
+ 
+ static int transformops_mode(wmOperator *op)
 diff --git a/source/blender/functions/CMakeLists.txt b/source/blender/functions/CMakeLists.txt
 index 401d08b9..d7d880b3 100644
 --- a/source/blender/functions/CMakeLists.txt
@@ -3568,16 +4792,18 @@ index 00000000..c2ce6a99
 +}  // namespace gpu
 +}  // namespace blender::fn::multi_function
 diff --git a/source/blender/functions/intern/field_evaluation.cc b/source/blender/functions/intern/field_evaluation.cc
-index 306f8cab..5975d31f 100644
+index 306f8cab..4a1da8e6 100644
 --- a/source/blender/functions/intern/field_evaluation.cc
 +++ b/source/blender/functions/intern/field_evaluation.cc
-@@ -7,11 +7,13 @@
+@@ -7,11 +7,15 @@
  #include "BLI_multi_value_map.hh"
  #include "BLI_set.hh"
  #include "BLI_stack.hh"
 +#include "BLI_time.h"
  #include "BLI_vector_set.hh"
  
++#include <xxhash.h>
++
  #include "FN_field_evaluation.hh"
  #include "FN_multi_function.hh"
  #include "FN_multi_function_builder.hh"
@@ -3585,7 +4811,7 @@ index 306f8cab..5975d31f 100644
  #include "FN_multi_function_procedure.hh"
  #include "FN_multi_function_procedure_builder.hh"
  #include "FN_multi_function_procedure_executor.hh"
-@@ -147,10 +149,14 @@ static Set<UniqueHash> find_varying_fields(const FieldTreeInfo &field_tree_info,
+@@ -147,10 +151,14 @@ static Set<UniqueHash> find_varying_fields(const FieldTreeInfo &field_tree_info,
  
  /**
   * Builds the #procedure so that it computes the fields.
@@ -3600,7 +4826,7 @@ index 306f8cab..5975d31f 100644
                                                        Span<GFieldRef> output_fields)
  {
    PRF_scope(ProfileCategory::Default);
-@@ -159,11 +165,12 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
+@@ -159,11 +167,12 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
    Map<UniqueHash, mf::Variable *> variable_by_field;
  
    /* Start by adding the field inputs as parameters to the procedure. */
@@ -3616,16 +4842,25 @@ index 306f8cab..5975d31f 100644
      variable_by_field.add_new(input_hash, &variable);
    }
  
-@@ -293,6 +300,377 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
+@@ -293,38 +302,767 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
    BLI_assert(procedure.validate());
  }
  
+-Vector<GVArray> evaluate_fields(ResourceScope &scope,
+-                                Span<GFieldRef> fields_to_evaluate,
+-                                const IndexMask &mask,
+-                                const FieldContext &context,
+-                                Span<GVMutableArray> dst_varrays)
 +/** Evaluate the fields for every index in the mask on the CPU. */
 +static void evaluate_procedure_on_cpu(const mf::Procedure &procedure,
 +                                      const Span<GVArray> inputs,
 +                                      const IndexMask &mask,
 +                                      const Span<GMutableSpan> outputs)
-+{
+ {
+-  PRF_scope(ProfileCategory::Default);
+-  Vector<GVArray> varrays(fields_to_evaluate.size());
+-  Array<bool> is_output_written_to_dst(fields_to_evaluate.size(), false);
+-  const int array_size = mask.min_array_size();
 +  mf::ProcedureExecutor procedure_executor{procedure};
 +  mf::ParamsBuilder params{procedure_executor, &mask};
 +  mf::ContextBuilder context;
@@ -3637,7 +4872,11 @@ index 306f8cab..5975d31f 100644
 +  }
 +  procedure_executor.call_auto(mask, params, context);
 +}
-+
+ 
+-  if (mask.is_empty()) {
+-    for (const int i : fields_to_evaluate.index_range()) {
+-      const CPPType &type = fields_to_evaluate[i].cpp_type();
+-      varrays[i] = GVArray::from_empty(type);
 +/**
 + * Evaluates fields on the GPU if possible. When only some functions support that, the field tree
 + * is split into parts. The result of every part is passed as input to the parts that depend on it.
@@ -3691,15 +4930,20 @@ index 306f8cab..5975d31f 100644
 +    this->evaluate_constant_dependencies();
 +    if (this->evaluate_part(fields, outputs, true)) {
 +      return result_;
-+    }
+     }
+-    return varrays;
 +    if (!this->find_stages()) {
 +      this->evaluate_part(fields, outputs, false);
 +      return result_;
 +    }
 +    this->evaluate_stages(fields, outputs);
 +    return result_;
-+  }
-+
+   }
+ 
+-  /* Destination arrays are optional. Create a small utility method to access them. */
+-  auto get_dst_varray = [&](int index) -> GVMutableArray {
+-    if (dst_varrays.is_empty()) {
+-      return {};
 + private:
 +  UniqueHash get_hash(const GFieldRef &field) const
 +  {
@@ -3724,7 +4968,10 @@ index 306f8cab..5975d31f 100644
 +          operation_by_field_.add(this->get_hash(output_field), operation_i);
 +        }
 +      }
-+    }
+     }
+-    const GVMutableArray &varray = dst_varrays[index];
+-    if (!varray) {
+-      return {};
 +  }
 +
 +  /** Find all operations that have to be evaluated for every index. */
@@ -3755,7 +5002,9 @@ index 306f8cab..5975d31f 100644
 +        this->add_operation(node);
 +        stack.pop();
 +      }
-+    }
+     }
+-    BLI_assert(varray.size() >= array_size);
+-    return varray;
 +  }
 +
 +  /** Make the value of the field available as input for the fields that depend on it. */
@@ -3991,10 +5240,400 @@ index 306f8cab..5975d31f 100644
 +  return gpu_evaluator->should_split(cost, size);
 +}
 +
- Vector<GVArray> evaluate_fields(ResourceScope &scope,
-                                 Span<GFieldRef> fields_to_evaluate,
-                                 const IndexMask &mask,
-@@ -375,20 +753,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
++/**
++ * With only a few elements, building a #mf::Procedure often takes more time than evaluating it.
++ * That becomes a problem when many fields are evaluated one after another, e.g. in a repeat zone.
++ * This class does the same with much simpler data structures. Rarely used features are not
++ * supported.
++ */
++class SmallFieldsEvaluator {
++ private:
++  /** Constant, input or output of an operation. */
++  struct Value {
++    const CPPType *type = nullptr;
++    /** Only used for inputs. */
++    const FieldInput *input = nullptr;
++    int input_i = -1;
++    /** Pointer to a single value or to an array. Not used for inputs. */
++    void *data = nullptr;
++    /** The value is the same for every index. */
++    bool is_single = false;
++    /** The array can be reused after the last operation. */
++    bool is_temporary = false;
++    /** False for outputs of functions that nothing depends on. */
++    bool is_used = false;
++    /** The last operation that has this value as input. */
++    int last_operation = -1;
+   };
+ 
++  struct Operation {
++    const mf::MultiFunction *fn;
++    /** The parameters are indices of values. */
++    IndexRange params;
++    /** Index of the first output. The others come after it. */
++    int first_output;
++  };
++
++  Vector<Value, 128> values_;
++  /** Operations only depend on operations that come before them. */
++  Vector<Operation, 64> operations_;
++  Vector<int, 256> params_;
++
++  Map<const FieldOperation *, int, 64> operation_by_node_;
++  Map<UniqueHash, int, 64> operation_by_hash_;
++  Map<const FieldInput *, int, 16> input_by_node_;
++  Map<UniqueHash, int, 16> input_by_hash_;
++  FieldHashDeep deep_hash_cache_;
++  Vector<int, 16> input_values_;
++  UniqueHashBytes hash_bytes_;
++
++  /** Memory for arrays that are not returned. */
++  LinearAllocator<> allocator_;
++  AlignedBuffer<4096, 64> local_buffer_;
++  Vector<void *, 32> unused_arrays_;
++  static constexpr int64_t max_reused_type_size = 16;
++
++ public:
++  static constexpr int64_t max_elements = 8 * 1024;
++
++  SmallFieldsEvaluator()
++  {
++    allocator_.provide_buffer(local_buffer_);
++  }
++
++  static bool supports_mask(const IndexMask &mask)
++  {
++    return mask.size() <= max_elements && mask.min_array_size() <= max_elements * 4;
++  }
++
++  /** \return Index of the value for every field or nothing if something is not supported. */
++  std::optional<Array<int>> try_add_fields(const Span<GFieldRef> fields)
++  {
++    Array<int> field_values(fields.size());
++    for (const int field_i : fields.index_range()) {
++      const GFieldRef &field = fields[field_i];
++      if (const auto *multi_fn = std::get_if<GFieldRef::MultiFn>(&field.variant())) {
++        if (!this->try_add_operations(*multi_fn->node)) {
++          return std::nullopt;
++        }
++      }
++      const int value_i = this->get_value(field);
++      field_values[field_i] = value_i;
++      values_[value_i].is_used = true;
++      values_[value_i].last_operation = std::numeric_limits<int>::max();
++    }
++    return field_values;
++  }
++
++  /**
++   * \param get_output_array: Is called for arrays that are returned, so that the caller can
++   * provide memory for them.
++   */
++  void evaluate(ResourceScope &scope,
++                const IndexMask &mask,
++                const FieldContext &context,
++                const FunctionRef<void *(int value_i, const CPPType &type)> get_output_array)
++  {
++    const int64_t array_size = mask.min_array_size();
++    Vector<GFieldRef> inputs;
++    for (const int value_i : input_values_) {
++      inputs.append(GFieldRef(*values_[value_i].input));
++    }
++    input_varrays_ = get_field_context_inputs(scope, mask, context, inputs);
++    for (const int input_i : input_values_.index_range()) {
++      values_[input_values_[input_i]].is_single = input_varrays_[input_i].is_single();
++    }
++
++    const IndexMask single_mask(1);
++    mf::ContextBuilder mf_context;
++    for (const int operation_i : operations_.index_range()) {
++      const Operation &operation = operations_[operation_i];
++      const mf::MultiFunction &fn = *operation.fn;
++      const Span<int> params = params_.as_span().slice(operation.params);
++
++      bool is_single = true;
++      for (const int param_i : params.index_range()) {
++        if (fn.param_type(param_i).interface_type() == mf::ParamType::Input) {
++          is_single &= values_[params[param_i]].is_single;
++        }
++      }
++
++      mf::ParamsBuilder params_builder{fn, is_single ? &single_mask : &mask};
++      for (const int param_i : params.index_range()) {
++        const int value_i = params[param_i];
++        Value &value = values_[value_i];
++        if (fn.param_type(param_i).interface_type() == mf::ParamType::Input) {
++          if (value.input) {
++            params_builder.add_readonly_single_input(input_varrays_[value.input_i]);
++          }
++          else if (value.is_single) {
++            params_builder.add_readonly_single_input(GPointer(value.type, value.data));
++          }
++          else {
++            params_builder.add_readonly_single_input(GSpan(*value.type, value.data, array_size));
++          }
++          continue;
++        }
++        if (!value.is_used) {
++          params_builder.add_ignored_single_output();
++          continue;
++        }
++        value.is_single = is_single;
++        if (is_single) {
++          value.data = scope.allocator().allocate(value.type->size, value.type->alignment);
++        }
++        else if (value.last_operation == std::numeric_limits<int>::max()) {
++          value.data = get_output_array(value_i, *value.type);
++        }
++        else {
++          value.data = this->allocate_temporary_array(*value.type, array_size);
++          value.is_temporary = true;
++        }
++        params_builder.add_uninitialized_single_output(
++            GMutableSpan(*value.type, value.data, is_single ? 1 : array_size));
++      }
++
++      fn.prepare_for_execution();
++      if (is_single) {
++        fn.call(single_mask, params_builder, mf_context);
++      }
++      else {
++        fn.call_auto(mask, params_builder, mf_context);
++      }
++
++      /* Reuse arrays as soon as possible, because they are likely still in the cache. */
++      for (const int value_i : params) {
++        Value &value = values_[value_i];
++        if (value.is_temporary && value.last_operation == operation_i) {
++          value.is_temporary = false;
++          if (value.type->size <= max_reused_type_size) {
++            unused_arrays_.append(value.data);
++          }
++        }
++      }
++    }
++  }
++
++  /** Get the result of the evaluation. It may reference memory owned by the scope. */
++  GVArray get_varray(const int value_i, const int64_t array_size) const
++  {
++    const Value &value = values_[value_i];
++    if (value.input) {
++      return input_varrays_[value.input_i];
++    }
++    if (value.is_single) {
++      return GVArray::from_single_ref(*value.type, array_size, value.data);
++    }
++    return GVArray::from_span({*value.type, value.data, array_size});
++  }
++
++ private:
++  Vector<GVArray> input_varrays_;
++
++  void *allocate_temporary_array(const CPPType &type, const int64_t array_size)
++  {
++    if (type.size > max_reused_type_size) {
++      return allocator_.allocate(type.size * array_size, type.alignment);
++    }
++    if (!unused_arrays_.is_empty()) {
++      return unused_arrays_.pop_last();
++    }
++    return allocator_.allocate(max_reused_type_size * array_size, 64);
++  }
++
++  bool try_add_operations(const FieldOperation &root_node)
++  {
++    struct Item {
++      const FieldOperation *node;
++      int next_input = 0;
++    };
++    Stack<Item, 32> stack;
++    if (!operation_by_node_.contains(&root_node)) {
++      stack.push({&root_node});
++    }
++    while (!stack.is_empty()) {
++      Item &item = stack.peek();
++      const Span<GField> inputs = item.node->inputs();
++      const FieldOperation *dependency = nullptr;
++      while (item.next_input < inputs.size() && !dependency) {
++        const GFieldRef input_field = inputs[item.next_input];
++        item.next_input++;
++        if (const auto *multi_fn = std::get_if<GFieldRef::MultiFn>(&input_field.variant())) {
++          if (!operation_by_node_.contains(multi_fn->node)) {
++            dependency = multi_fn->node;
++          }
++        }
++      }
++      if (dependency) {
++        stack.push({dependency});
++        continue;
++      }
++      const FieldOperation &node = *item.node;
++      stack.pop();
++      /* The same node may be the dependency of multiple nodes in the stack. */
++      if (!operation_by_node_.contains(&node) && !this->try_add_operation(node)) {
++        return false;
++      }
++    }
++    return true;
++  }
++
++  /** Has to be called after all dependencies have been added. */
++  bool try_add_operation(const FieldOperation &node)
++  {
++    const mf::MultiFunction &fn = node.multi_function();
++    const int params_num = fn.param_amount();
++    const int params_start = params_.size();
++
++    /* Use the same operation for nodes that have the same result. */
++    hash_bytes_.data.clear();
++    fn.hash_unique(hash_bytes_);
++    int input_i = 0;
++    for (const int param_i : IndexRange(params_num)) {
++      const mf::ParamType param_type = fn.param_type(param_i);
++      if (param_type.category() == mf::ParamCategory::SingleOutput) {
++        if (!param_type.data_type().single_type().is_trivially_destructible) {
++          return false;
++        }
++        params_.append(-1);
++        continue;
++      }
++      if (param_type.category() != mf::ParamCategory::SingleInput) {
++        return false;
++      }
++      const GFieldRef input_field = node.inputs()[input_i++];
++      const int value_i = this->get_value(input_field);
++      params_.append(value_i);
++      if (const auto *constant = std::get_if<GFieldRef::Value>(&input_field.variant())) {
++        hash_bytes_.add(constant->type);
++        constant->type->hash_unique(constant->value, hash_bytes_);
++      }
++      else {
++        hash_bytes_.add(value_i);
++      }
++    }
++    UniqueHash hash;
++    const XXH128_hash_t xxhash = XXH3_128bits(hash_bytes_.data.data(),
++                                              size_t(hash_bytes_.data.size()));
++    static_assert(sizeof(UniqueHash) == sizeof(xxhash));
++    memcpy(static_cast<void *>(&hash), &xxhash, sizeof(xxhash));
++
++    const int operation_i = operations_.size();
++    const int existing_operation_i = operation_by_hash_.lookup_or_add(hash, operation_i);
++    operation_by_node_.add_new(&node, existing_operation_i);
++    if (existing_operation_i != operation_i) {
++      params_.resize(params_start);
++      return true;
++    }
++
++    const int first_output = values_.size();
++    for (const int param_i : IndexRange(params_num)) {
++      int &value_i = params_[params_start + param_i];
++      if (value_i == -1) {
++        value_i = values_.append_and_get_index({});
++        values_.last().type = &fn.param_type(param_i).data_type().single_type();
++      }
++      else {
++        values_[value_i].is_used = true;
++        values_[value_i].last_operation = std::max(values_[value_i].last_operation, operation_i);
++      }
++    }
++    operations_.append({&fn, IndexRange(params_start, params_num), first_output});
++    return true;
++  }
++
++  int get_value(const GFieldRef &field)
++  {
++    if (const auto *multi_fn = std::get_if<GFieldRef::MultiFn>(&field.variant())) {
++      const int operation_i = operation_by_node_.lookup(multi_fn->node);
++      return operations_[operation_i].first_output + multi_fn->output_i;
++    }
++    if (const auto *input = std::get_if<GFieldRef::Input>(&field.variant())) {
++      return input_by_node_.lookup_or_add_cb(input->node,
++                                             [&]() { return this->add_input(*input->node); });
++    }
++    const auto &constant = std::get<GFieldRef::Value>(field.variant());
++    const int value_i = values_.append_and_get_index({});
++    Value &value = values_[value_i];
++    value.type = constant.type;
++    value.data = const_cast<void *>(constant.value);
++    value.is_single = true;
++    return value_i;
++  }
++
++  int add_input(const FieldInput &node)
++  {
++    /* There are often multiple nodes for the same input. */
++    UniqueHashBytes bytes;
++    node.hash_unique(bytes, deep_hash_cache_);
++    UniqueHash hash;
++    const XXH128_hash_t xxhash = XXH3_128bits(bytes.data.data(), size_t(bytes.data.size()));
++    memcpy(static_cast<void *>(&hash), &xxhash, sizeof(xxhash));
++    return input_by_hash_.lookup_or_add_cb(hash, [&]() {
++      const int value_i = values_.append_and_get_index({});
++      Value &value = values_[value_i];
++      value.type = &node.cpp_type();
++      value.input = &node;
++      value.input_i = input_values_.append_and_get_index(value_i);
++      return value_i;
++    });
++  }
++};
++
++/**
++ * \return False when nothing has been done because something is not supported.
++ */
++static bool try_evaluate_small_fields(
++    ResourceScope &scope,
++    const Span<GFieldRef> fields_to_evaluate,
++    const IndexMask &mask,
++    const FieldContext &context,
++    const FunctionRef<GVMutableArray(int out_index)> get_dst_varray,
++    MutableSpan<GVArray> r_varrays,
++    MutableSpan<bool> r_is_output_written_to_dst)
++{
++  SmallFieldsEvaluator evaluator;
++  const std::optional<Array<int>> field_values = evaluator.try_add_fields(fields_to_evaluate);
++  if (!field_values) {
++    return false;
++  }
++  const int64_t array_size = mask.min_array_size();
++  evaluator.evaluate(scope, mask, context, [&](const int value_i, const CPPType &type) -> void * {
++    /* Write the result into the existing span if possible. */
++    const int out_index = field_values->as_span().first_index(value_i);
++    const GVMutableArray dst_varray = get_dst_varray(out_index);
++    if (dst_varray && dst_varray.is_span()) {
++      r_is_output_written_to_dst[out_index] = true;
++      return dst_varray.get_internal_span().data();
++    }
++    return scope.allocator().allocate_array(type, array_size);
++  });
++  for (const int out_index : fields_to_evaluate.index_range()) {
++    r_varrays[out_index] = r_is_output_written_to_dst[out_index] ?
++                               GVArray(get_dst_varray(out_index)) :
++                               evaluator.get_varray((*field_values)[out_index], array_size);
++  }
++  return true;
++}
++
++/**
++ * Evaluates the fields by building a #mf::Procedure for them.
++ */
++static void evaluate_fields_with_procedures(
++    ResourceScope &scope,
++    const Span<GFieldRef> fields_to_evaluate,
++    const IndexMask &mask,
++    const FieldContext &context,
++    const FunctionRef<GVMutableArray(int out_index)> get_dst_varray,
++    MutableSpan<GVArray> varrays,
++    MutableSpan<bool> is_output_written_to_dst)
++{
++  const int array_size = mask.min_array_size();
++
+   /* Traverse the field tree and prepare some data that is used in later steps. */
+   FieldTreeInfo field_tree_info = preprocess_field_tree(fields_to_evaluate);
+ 
+@@ -375,20 +1113,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
  
    /* Evaluate varying fields if necessary. */
    if (!varying_fields_to_evaluate.is_empty()) {
@@ -4016,7 +5655,7 @@ index 306f8cab..5975d31f 100644
      for (const int i : varying_fields_to_evaluate.index_range()) {
        const GFieldRef &field = varying_fields_to_evaluate[i];
        const CPPType &type = field.cpp_type();
-@@ -417,20 +782,52 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+@@ -417,20 +1142,52 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
          is_output_written_to_dst[out_index] = true;
        }
  
@@ -4075,6 +5714,67 @@ index 306f8cab..5975d31f 100644
      mf::ProcedureExecutor procedure_executor{procedure};
      const IndexMask mask(1);
      mf::ParamsBuilder mf_params{procedure_executor, &mask};
+@@ -457,6 +1214,60 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+ 
+     procedure_executor.call(mask, mf_params, mf_context);
+   }
++}
++
++Vector<GVArray> evaluate_fields(ResourceScope &scope,
++                                Span<GFieldRef> fields_to_evaluate,
++                                const IndexMask &mask,
++                                const FieldContext &context,
++                                Span<GVMutableArray> dst_varrays)
++{
++  PRF_scope(ProfileCategory::Default);
++  Vector<GVArray> varrays(fields_to_evaluate.size());
++  Array<bool> is_output_written_to_dst(fields_to_evaluate.size(), false);
++  const int array_size = mask.min_array_size();
++
++  if (mask.is_empty()) {
++    for (const int i : fields_to_evaluate.index_range()) {
++      const CPPType &type = fields_to_evaluate[i].cpp_type();
++      varrays[i] = GVArray::from_empty(type);
++    }
++    return varrays;
++  }
++
++  /* Destination arrays are optional. Create a small utility method to access them. */
++  auto get_dst_varray = [&](int index) -> GVMutableArray {
++    if (dst_varrays.is_empty()) {
++      return {};
++    }
++    const GVMutableArray &varray = dst_varrays[index];
++    if (!varray) {
++      return {};
++    }
++    BLI_assert(varray.size() >= array_size);
++    return varray;
++  };
++
++  /* The GPU is only used for larger arrays. */
++  const mf::gpu::ProcedureEvaluator *gpu_evaluator = mf::gpu::get_procedure_evaluator();
++  const bool may_use_gpu = gpu_evaluator && gpu_evaluator->may_use_gpu(mask.size());
++  if (may_use_gpu || !SmallFieldsEvaluator::supports_mask(mask) ||
++      !try_evaluate_small_fields(scope,
++                                 fields_to_evaluate,
++                                 mask,
++                                 context,
++                                 get_dst_varray,
++                                 varrays,
++                                 is_output_written_to_dst))
++  {
++    evaluate_fields_with_procedures(scope,
++                                    fields_to_evaluate,
++                                    mask,
++                                    context,
++                                    get_dst_varray,
++                                    varrays,
++                                    is_output_written_to_dst);
++  }
+ 
+   /* Copy data to supplied destination arrays if necessary. In some cases the evaluation above
+    * has written the computed data in the right place already. */
 diff --git a/source/blender/functions/intern/multi_function.cc b/source/blender/functions/intern/multi_function.cc
 index 832c5493..733f326c 100644
 --- a/source/blender/functions/intern/multi_function.cc
@@ -7922,11 +9622,67 @@ index 6e9a7ea9..dc8c7540 100644
    /* GPU backend selection */
    prop = RNA_def_property(srna, "gpu_backend", PROP_ENUM, PROP_NONE);
    RNA_def_property_enum_sdna(prop, nullptr, "gpu_backend");
+diff --git a/source/blender/modifiers/MOD_nodes.hh b/source/blender/modifiers/MOD_nodes.hh
+index 14120604..2b8330f0 100644
+--- a/source/blender/modifiers/MOD_nodes.hh
++++ b/source/blender/modifiers/MOD_nodes.hh
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <memory>
+ 
+ #include "BLI_array.hh"
+@@ -18,6 +19,9 @@ struct Object;
+ struct NodesModifierPackedBake;
+ struct NodesModifierBake;
+ 
++namespace bke {
++struct GeometrySet;
++}
+ namespace bke::bake {
+ struct ModifierCache;
+ }
+@@ -63,8 +67,25 @@ struct NodesModifierRuntime {
+    * properties change.
+    */
+   NodesModifierUsageInferenceCache usage_cache;
++  /**
++   * The last result of the evaluation. Only stored when it may be used while objects are being
++   * moved, see #nodes_modifiers_resume_after_moving.
++   */
++  std::shared_ptr<const bke::GeometrySet> last_result;
++  /** True when the last result has been used instead of evaluating the node tree. */
++  std::atomic<bool> is_paused = false;
+ };
+ 
++/**
++ * Evaluating large node trees whenever the mouse moves makes it difficult to place an object. When
++ * the object of the modifier has a custom boolean property with this name, the node tree is only
++ * evaluated again after the object that is being moved has been released.
++ */
++constexpr const char *nodes_modifier_pause_property_name = "pause_geometry_nodes_while_moving";
++
++/** Make sure that modifiers which have been paused are evaluated again. */
++void nodes_modifiers_resume_after_moving(Main &bmain);
++
+ void nodes_modifier_data_block_destruct(NodesModifierDataBlock *data_block, bool do_id_user);
+ void nodes_modifier_packed_bake_copy(NodesModifierBake &bake_dst,
+                                      const NodesModifierBake &bake_src);
 diff --git a/source/blender/modifiers/intern/MOD_nodes.cc b/source/blender/modifiers/intern/MOD_nodes.cc
-index 490f71de..de89e8bb 100644
+index 490f71de..ecd9c31b 100644
 --- a/source/blender/modifiers/intern/MOD_nodes.cc
 +++ b/source/blender/modifiers/intern/MOD_nodes.cc
-@@ -54,6 +54,8 @@
+@@ -46,6 +46,7 @@
+ #include "BKE_lib_query.hh"
+ #include "BKE_main.hh"
+ #include "BKE_mesh.hh"
++#include "BKE_mesh_types.hh"
+ #include "BKE_modifier.hh"
+ #include "BKE_node_legacy_types.hh"
+ #include "BKE_node_runtime.hh"
+@@ -54,6 +55,8 @@
  #include "BKE_packedFile.hh"
  #include "BKE_pointcloud.hh"
  #include "BKE_screen.hh"
@@ -7935,7 +9691,7 @@ index 490f71de..de89e8bb 100644
  #include "BKE_workspace.hh"
  
  #include "BLO_read_write.hh"
-@@ -1761,6 +1763,41 @@ static void add_data_block_items_writeback(const ModifierEvalContext &ctx,
+@@ -1761,6 +1764,78 @@ static void add_data_block_items_writeback(const ModifierEvalContext &ctx,
        });
  }
  
@@ -7974,10 +9730,63 @@ index 490f71de..de89e8bb 100644
 +  BKE_subsurf_runtime_data_free(static_cast<SubsurfRuntimeData *>(runtime_data));
 +}
 +
++static bool should_pause_while_moving(const ModifierEvalContext &ctx)
++{
++  if (!DEG_is_active(ctx.depsgraph) || (ctx.flag & MOD_APPLY_TO_ORIGINAL)) {
++    return false;
++  }
++  if (!ctx.object->id.properties) {
++    return false;
++  }
++  const IDProperty *property = IDP_GetPropertyTypeFromGroup(
++      ctx.object->id.properties, nodes_modifier_pause_property_name, IDP_BOOLEAN);
++  return property && IDP_bool_get(property);
++}
++
++static bool can_use_last_result(const NodesModifierData &nmd, const bke::GeometrySet &last_result)
++{
++  /* A mesh that is subdivided on the GPU uses data which is owned by the evaluated modifier. */
++  const Mesh *mesh = last_result.get_mesh();
++  return !mesh || !mesh->runtime->subsurf_runtime_data ||
++         mesh->runtime->subsurf_runtime_data == nmd.modifier.runtime;
++}
++
++void nodes_modifiers_resume_after_moving(Main &bmain)
++{
++  for (Object &object : bmain.objects) {
++    for (ModifierData &md : object.modifiers) {
++      if (md.type != eModifierType_Nodes) {
++        continue;
++      }
++      NodesModifierRuntime &runtime = *reinterpret_cast<NodesModifierData &>(md).runtime;
++      if (runtime.is_paused) {
++        runtime.is_paused = false;
++        DEG_id_tag_update(&object.id, ID_RECALC_GEOMETRY);
++      }
++    }
++  }
++}
++
  static void modifyGeometry(ModifierData *md,
                             const ModifierEvalContext *ctx,
                             bke::GeometrySet &geometry_set)
-@@ -1821,6 +1858,7 @@ static void modifyGeometry(ModifierData *md,
+@@ -1775,6 +1850,15 @@ static void modifyGeometry(ModifierData *md,
+     return;
+   }
+ 
++  const bool pause_while_moving = should_pause_while_moving(*ctx);
++  if (pause_while_moving && (G.moving & (G_TRANSFORM_OBJ | G_TRANSFORM_EDIT)) &&
++      nmd_orig->runtime->last_result && can_use_last_result(*nmd, *nmd_orig->runtime->last_result))
++  {
++    geometry_set = *nmd_orig->runtime->last_result;
++    nmd_orig->runtime->is_paused = true;
++    return;
++  }
++
+   const bNodeTree &tree = *nmd->node_group;
+ 
+   tree.ensure_topology_cache();
+@@ -1821,6 +1905,7 @@ static void modifyGeometry(ModifierData *md,
    nodes::GeoNodesModifierData modifier_eval_data{};
    modifier_eval_data.depsgraph = ctx->depsgraph;
    modifier_eval_data.self_object = ctx->object;
@@ -7985,7 +9794,23 @@ index 490f71de..de89e8bb 100644
    auto eval_log = std::make_unique<nodes::eval_log::NodesEvalLog>();
    call_data.modifier_data = &modifier_eval_data;
  
-@@ -2204,6 +2242,8 @@ static void free_data(ModifierData *md)
+@@ -1874,6 +1959,15 @@ static void modifyGeometry(ModifierData *md,
+       }
+     }
+   }
++
++  if (DEG_is_active(ctx->depsgraph) && !(ctx->flag & MOD_APPLY_TO_ORIGINAL)) {
++    nmd_orig->runtime->last_result.reset();
++    if (pause_while_moving) {
++      auto last_result = std::make_shared<bke::GeometrySet>(geometry_set);
++      last_result->ensure_owns_direct_data();
++      nmd_orig->runtime->last_result = std::move(last_result);
++    }
++  }
+ }
+ 
+ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
+@@ -2204,6 +2298,8 @@ static void free_data(ModifierData *md)
  
    MEM_SAFE_DELETE(nmd->bake_directory);
    MEM_delete(nmd->runtime);
@@ -7994,7 +9819,7 @@ index 490f71de..de89e8bb 100644
  }
  
  static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
-@@ -2245,7 +2285,7 @@ ModifierTypeInfo modifierType_Nodes = {
+@@ -2245,7 +2341,7 @@ ModifierTypeInfo modifierType_Nodes = {
      /*depends_on_normals*/ nullptr,
      /*foreach_ID_link*/ foreach_ID_link,
      /*foreach_tex_link*/ foreach_tex_link,
@@ -9161,23 +10986,258 @@ index 55cdf0af..2edc9a58 100644
    return result;
  }
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
-index d3e1d495..5fc7fe3c 100644
+index d3e1d495..ffda382b 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
-@@ -2,9 +2,12 @@
+@@ -2,9 +2,16 @@
   *
   * SPDX-License-Identifier: GPL-2.0-or-later */
  
 +#include <fmt/format.h>
++#include <xxhash.h>
 +
++#include "BLI_mutex.hh"
  #include "BLI_task.hh"
++#include "BLI_unique_hash.hh"
  
  #include "BKE_bvhutils.hh"
 +#include "BKE_bvhutils_gpu.hh"
++#include "BKE_bvhutils_nearest.hh"
  #include "BKE_geometry_set.hh"
  #include "BKE_mesh.hh"
  
-@@ -259,6 +262,68 @@ class ProximityFunction : public mf::MultiFunction {
+@@ -66,6 +73,101 @@ static void geo_proximity_init(bNodeTree * /*tree*/, bNode *node)
+   node->storage = node_storage;
+ }
+ 
++/** A separate tree for every group of elements in a mesh. */
++struct GroupedTrees {
++  VectorSet<int> group_indices;
++  Vector<bke::BVHTreeFromMesh> trees;
++
++  /** Take ownership of the tree, but keep using it. */
++  void add_tree(bke::BVHTreeFromMesh &tree)
++  {
++    this->trees.append({tree.tree, tree.nearest_callback, tree.raycast_callback});
++    this->trees.last().owned_tree = std::move(tree.owned_tree);
++  }
++
++  /** Get a tree for a mesh with the same content as the one it has been built from. */
++  bke::BVHTreeFromMesh get_tree(const Mesh &mesh,
++                                const GeometryNodeProximityTargetType type,
++                                const int group_i) const
++  {
++    const bke::BVHTreeFromMesh &src = this->trees[group_i];
++    bke::BVHTreeFromMesh tree{src.tree, src.nearest_callback, src.raycast_callback};
++    tree.vert_positions = mesh.vert_positions();
++    switch (type) {
++      case GEO_NODE_PROX_TARGET_POINTS:
++        break;
++      case GEO_NODE_PROX_TARGET_EDGES:
++        tree.edges = mesh.edges();
++        break;
++      case GEO_NODE_PROX_TARGET_FACES:
++        tree.corner_verts = mesh.corner_verts();
++        tree.corner_tris = mesh.corner_tris();
++        break;
++    }
++    return tree;
++  }
++};
++
++/**
++ * Building the trees often takes a lot more time than using them. Avoid doing that again when
++ * multiple nodes use the same groups or when a node is evaluated multiple times in a repeat zone.
++ */
++class GroupedTreesCache {
++ private:
++  struct Item {
++    UniqueHash key;
++    std::shared_ptr<const GroupedTrees> trees;
++    int64_t elements_num;
++  };
++  Mutex mutex_;
++  /** The most recently used trees come first. */
++  Vector<Item> items_;
++
++  /** Limits the amount of memory. The trees need roughly 200 bytes per element. */
++  static constexpr int64_t max_total_elements_num = 128 * 1024;
++  static constexpr int max_items_num = 16;
++
++ public:
++  /** Computing the key is not free and the largest trees would replace all the others. */
++  static constexpr int64_t max_elements_num = max_total_elements_num / 2;
++
++  static GroupedTreesCache &get()
++  {
++    static GroupedTreesCache cache;
++    return cache;
++  }
++
++  std::shared_ptr<const GroupedTrees> lookup(const UniqueHash &key)
++  {
++    std::scoped_lock lock{mutex_};
++    for (const int i : items_.index_range()) {
++      if (items_[i].key == key) {
++        std::rotate(items_.begin(), items_.begin() + i, items_.begin() + i + 1);
++        return items_[0].trees;
++      }
++    }
++    return nullptr;
++  }
++
++  void add(const UniqueHash &key,
++           std::shared_ptr<const GroupedTrees> trees,
++           const int64_t elements_num)
++  {
++    /* Free the memory after unlocking the mutex. */
++    Vector<Item> removed_items;
++    std::scoped_lock lock{mutex_};
++    items_.prepend({key, std::move(trees), elements_num});
++    int64_t total_elements_num = 0;
++    for (const Item &item : items_) {
++      total_elements_num += item.elements_num;
++    }
++    while (items_.size() > max_items_num || total_elements_num > max_total_elements_num) {
++      total_elements_num -= items_.last().elements_num;
++      removed_items.append(items_.pop_last());
++    }
++  }
++};
++
+ class ProximityFunction : public mf::MultiFunction {
+  private:
+   struct BVHTrees {
+@@ -80,6 +182,10 @@ class ProximityFunction : public mf::MultiFunction {
+   mutable CacheMutex mutex_;
+   mutable Vector<BVHTrees> bvh_trees_;
+   mutable VectorSet<int> group_indices_;
++  /** Owns the trees when they may also be used by other functions. */
++  mutable std::shared_ptr<const GroupedTrees> grouped_trees_;
++  /** Average number of elements in every group. */
++  mutable int64_t elements_num_ = 0;
+ 
+  public:
+   ProximityFunction(GeometrySet target,
+@@ -145,6 +251,23 @@ class ProximityFunction : public mf::MultiFunction {
+     field_evaluator.evaluate();
+     const VArray<int> group_ids = field_evaluator.get_evaluated<int>(0);
+ 
++    std::optional<UniqueHash> cache_key;
++    /* The order of the groups is different when there are groups from the point cloud already. */
++    if (!group_ids.is_single() && group_indices_.is_empty() &&
++        domain_size <= GroupedTreesCache::max_elements_num)
++    {
++      cache_key = this->get_grouped_trees_key(mesh, VArraySpan(group_ids));
++      grouped_trees_ = GroupedTreesCache::get().lookup(*cache_key);
++      if (grouped_trees_) {
++        group_indices_ = grouped_trees_->group_indices;
++        bvh_trees_.resize(group_indices_.size());
++        for (const int group_i : bvh_trees_.index_range()) {
++          bvh_trees_[group_i].mesh_bvh = grouped_trees_->get_tree(mesh, type_, group_i);
++        }
++        return;
++      }
++    }
++
+     IndexMaskMemory memory;
+     Vector<IndexMask> group_masks = IndexMask::from_group_ids(group_ids, memory, group_indices_);
+     const int groups_num = group_masks.size();
+@@ -175,6 +298,48 @@ class ProximityFunction : public mf::MultiFunction {
+         },
+         threading::individual_task_sizes(
+             [&](const int group_i) { return group_masks[group_i].size(); }, domain_size));
++
++    /* A tree that contains all elements is owned by the mesh. */
++    const bool are_all_trees_owned = std::ranges::all_of(bvh_trees_, [](const BVHTrees &trees) {
++      return trees.mesh_bvh.owned_tree || !trees.mesh_bvh.tree;
++    });
++    if (cache_key && are_all_trees_owned) {
++      auto grouped_trees = std::make_shared<GroupedTrees>();
++      grouped_trees->group_indices = group_indices_;
++      for (BVHTrees &trees : bvh_trees_) {
++        grouped_trees->add_tree(trees.mesh_bvh);
++      }
++      grouped_trees_ = grouped_trees;
++      GroupedTreesCache::get().add(*cache_key, grouped_trees_, domain_size);
++    }
++  }
++
++  UniqueHash get_grouped_trees_key(const Mesh &mesh, const Span<int> group_ids) const
++  {
++    UniqueHashBytes key;
++    key.add(type_);
++    const auto add_array = [&](const auto values) {
++      key.add(values.size());
++      key.add(XXH3_128bits(values.data(), size_t(values.size_in_bytes())));
++    };
++    add_array(group_ids);
++    add_array(mesh.vert_positions());
++    switch (type_) {
++      case GEO_NODE_PROX_TARGET_POINTS:
++        break;
++      case GEO_NODE_PROX_TARGET_EDGES:
++        add_array(mesh.edges());
++        break;
++      case GEO_NODE_PROX_TARGET_FACES:
++        add_array(mesh.face_offsets());
++        add_array(mesh.corner_verts());
++        break;
++    }
++    UniqueHash hash;
++    const XXH128_hash_t xxhash = XXH3_128bits(key.data.data(), size_t(key.data.size()));
++    static_assert(sizeof(UniqueHash) == sizeof(xxhash));
++    memcpy(static_cast<void *>(&hash), &xxhash, sizeof(xxhash));
++    return hash;
+   }
+ 
+   bke::AttrDomain get_domain_on_mesh() const
+@@ -203,6 +368,16 @@ class ProximityFunction : public mf::MultiFunction {
+     MutableSpan<bool> is_valid_span = params.uninitialized_single_output_if_required<bool>(
+         4, "Is Valid");
+ 
++    const bke::NearestElementTree *mesh_tree = nullptr;
++    const bke::NearestElementTree *pointcloud_tree = nullptr;
++    if (bvh_trees_.size() == 1) {
++      mesh_tree = bke::nearest_element_tree_for_lookups(bvh_trees_[0].mesh_bvh, mask.size());
++      pointcloud_tree = bke::nearest_element_tree_for_lookups(bvh_trees_[0].pointcloud_bvh,
++                                                              mask.size());
++    }
++    bke::NearestElementTree::Hint mesh_hint;
++    bke::NearestElementTree::Hint pointcloud_hint;
++
+     mask.foreach_index([&](const int i) {
+       const float3 sample_position = sample_positions[i];
+       const int sample_id = sample_ids[i];
+@@ -225,14 +400,20 @@ class ProximityFunction : public mf::MultiFunction {
+        * The first bvhtree query will set `nearest.dist_sq` which is then passed into the second
+        * query as a maximum distance. */
+       nearest.dist_sq = FLT_MAX;
+-      if (trees.mesh_bvh.tree != nullptr) {
++      if (mesh_tree) {
++        mesh_tree->find_nearest(sample_position, nearest, mesh_hint);
++      }
++      else if (trees.mesh_bvh.tree != nullptr) {
+         BLI_bvhtree_find_nearest(trees.mesh_bvh.tree,
+                                  sample_position,
+                                  &nearest,
+                                  trees.mesh_bvh.nearest_callback,
+                                  const_cast<bke::BVHTreeFromMesh *>(&trees.mesh_bvh));
+       }
+-      if (trees.pointcloud_bvh.tree != nullptr) {
++      if (pointcloud_tree) {
++        pointcloud_tree->find_nearest(sample_position, nearest, pointcloud_hint);
++      }
++      else if (trees.pointcloud_bvh.tree != nullptr) {
+         BLI_bvhtree_find_nearest(trees.pointcloud_bvh.tree,
+                                  sample_position,
+                                  &nearest,
+@@ -255,10 +436,72 @@ class ProximityFunction : public mf::MultiFunction {
+   ExecutionHints get_execution_hints() const override
+   {
+     ExecutionHints hints;
+-    hints.min_grain_size = 512;
++    hints.min_grain_size = bke::nearest_element_tree_grain_size(elements_num_);
      return hints;
    }
  
@@ -9246,6 +11306,20 @@ index d3e1d495..5fc7fe3c 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
+@@ -281,6 +524,13 @@ class ProximityFunction : public mf::MultiFunction {
+         const Mesh &mesh = *target_.get_mesh();
+         this->init_for_mesh(mesh, group_id_field_);
+       }
++      int64_t elements_num = 0;
++      for (const BVHTrees &trees : bvh_trees_) {
++        for (const BVHTree *tree : {trees.mesh_bvh.tree, trees.pointcloud_bvh.tree}) {
++          elements_num += tree ? BLI_bvhtree_get_len(tree) : 0;
++        }
++      }
++      elements_num_ = elements_num / std::max<int64_t>(bvh_trees_.size(), 1);
+     });
+   }
+ };
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_raycast.cc b/source/blender/nodes/geometry/nodes/node_geo_raycast.cc
 index 97b0c2cc..94fa1e82 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_raycast.cc
@@ -9301,10 +11375,10 @@ index 97b0c2cc..94fa1e82 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
-index b015839b..4472a38f 100644
+index b015839b..f5080d13 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
-@@ -2,12 +2,15 @@
+@@ -2,12 +2,16 @@
   *
   * SPDX-License-Identifier: GPL-2.0-or-later */
  
@@ -9317,13 +11391,81 @@ index b015839b..4472a38f 100644
  
  #include "BKE_bvhutils.hh"
 +#include "BKE_bvhutils_gpu.hh"
++#include "BKE_bvhutils_nearest.hh"
  
  #include "NOD_rna_define.hh"
  
-@@ -300,6 +303,95 @@ class SampleNearestFunction : public mf::MultiFunction {
+@@ -33,13 +37,22 @@ void get_closest_in_bvhtree(bke::BVHTreeFromMesh &tree_data,
+   BLI_assert(positions.size() >= r_distances_sq.size());
+   BLI_assert(positions.size() >= r_positions.size());
+ 
++  const bke::NearestElementTree *nearest_tree = bke::nearest_element_tree_for_lookups(tree_data,
++                                                                                      mask.size());
++  bke::NearestElementTree::Hint hint;
++
+   mask.foreach_index([&](const int i) {
+     BVHTreeNearest nearest;
+     nearest.index = -1;
+     nearest.dist_sq = FLT_MAX;
+     const float3 position = positions[i];
+-    BLI_bvhtree_find_nearest(
+-        tree_data.tree, position, &nearest, tree_data.nearest_callback, &tree_data);
++    if (nearest_tree) {
++      nearest_tree->find_nearest(position, nearest, hint);
++    }
++    else {
++      BLI_bvhtree_find_nearest(
++          tree_data.tree, position, &nearest, tree_data.nearest_callback, &tree_data);
++    }
+     if (!r_indices.is_empty()) {
+       r_indices[i] = nearest.index;
+     }
+@@ -95,16 +108,25 @@ static void get_closest_pointcloud_points(const PointCloud &pointcloud,
+     return;
+   }
+ 
++  const bke::NearestElementTree *nearest_tree = bke::nearest_element_tree_for_lookups(tree_data,
++                                                                                      mask.size());
++  bke::NearestElementTree::Hint hint;
++
+   mask.foreach_index([&](const int i) {
+     BVHTreeNearest nearest;
+     nearest.index = -1;
+     nearest.dist_sq = FLT_MAX;
+     const float3 position = positions[i];
+-    BLI_bvhtree_find_nearest(tree_data.tree,
+-                             position,
+-                             &nearest,
+-                             tree_data.nearest_callback,
+-                             &const_cast<bke::BVHTreeFromPointCloud &>(tree_data));
++    if (nearest_tree) {
++      nearest_tree->find_nearest(position, nearest, hint);
++    }
++    else {
++      BLI_bvhtree_find_nearest(tree_data.tree,
++                               position,
++                               &nearest,
++                               tree_data.nearest_callback,
++                               &const_cast<bke::BVHTreeFromPointCloud &>(tree_data));
++    }
+     r_indices[i] = nearest.index;
+     if (!r_distances_sq.is_empty()) {
+       r_distances_sq[i] = nearest.dist_sq;
+@@ -300,6 +322,106 @@ class SampleNearestFunction : public mf::MultiFunction {
      }
    }
  
++  ExecutionHints get_execution_hints() const override
++  {
++    ExecutionHints hints;
++    if (src_component_) {
++      /* Triangles are used for corners, but their number is similar. */
++      const int64_t elements_num = src_component_->attribute_domain_size(domain_);
++      hints.min_grain_size = bke::nearest_element_tree_grain_size(elements_num);
++    }
++    return hints;
++  }
++
 +  bool build_gpu_code(mf::gpu::CodeBuilder &builder) const override
 +  {
 +    if (!src_component_) {
@@ -9417,10 +11559,10 @@ index b015839b..4472a38f 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
-index 6e7c4146..13e4d4b3 100644
+index 6e7c4146..a149ef80 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
-@@ -2,7 +2,10 @@
+@@ -2,7 +2,11 @@
   *
   * SPDX-License-Identifier: GPL-2.0-or-later */
  
@@ -9428,10 +11570,54 @@ index 6e7c4146..13e4d4b3 100644
 +
  #include "BKE_bvhutils.hh"
 +#include "BKE_bvhutils_gpu.hh"
++#include "BKE_bvhutils_nearest.hh"
  #include "BKE_mesh.hh"
  #include "BKE_mesh_sample.hh"
  
-@@ -195,6 +198,32 @@ class SampleNearestSurfaceFunction : public mf::MultiFunction {
+@@ -159,6 +163,12 @@ class SampleNearestSurfaceFunction : public mf::MultiFunction {
+     MutableSpan<bool> is_valid_span = params.uninitialized_single_output_if_required<bool>(
+         4, "Is Valid");
+ 
++    const bke::NearestElementTree *nearest_tree = nullptr;
++    if (bvh_trees_.size() == 1) {
++      nearest_tree = bke::nearest_element_tree_for_lookups(bvh_trees_[0], mask.size());
++    }
++    bke::NearestElementTree::Hint hint;
++
+     mask.foreach_index([&](const int i) {
+       const float3 position = positions[i];
+       const int sample_id = sample_ids[i];
+@@ -175,11 +185,16 @@ class SampleNearestSurfaceFunction : public mf::MultiFunction {
+       BVHTreeNearest nearest;
+       nearest.dist_sq = FLT_MAX;
+       nearest.index = -1;
+-      BLI_bvhtree_find_nearest(bvh.tree,
+-                               position,
+-                               &nearest,
+-                               bvh.nearest_callback,
+-                               const_cast<bke::BVHTreeFromMesh *>(&bvh));
++      if (nearest_tree) {
++        nearest_tree->find_nearest(position, nearest, hint);
++      }
++      else {
++        BLI_bvhtree_find_nearest(bvh.tree,
++                                 position,
++                                 &nearest,
++                                 bvh.nearest_callback,
++                                 const_cast<bke::BVHTreeFromMesh *>(&bvh));
++      }
+       triangle_index[i] = nearest.index;
+       sample_position[i] = nearest.co;
+       if (!is_valid_span.is_empty()) {
+@@ -190,11 +205,39 @@ class SampleNearestSurfaceFunction : public mf::MultiFunction {
+ 
+   ExecutionHints get_execution_hints() const override
+   {
++    const int64_t trees_num = std::max<int64_t>(bvh_trees_.size(), 1);
+     ExecutionHints hints;
+-    hints.min_grain_size = 512;
++    hints.min_grain_size = bke::nearest_element_tree_grain_size(
++        source_.get_mesh()->corner_tris().size() / trees_num);
      return hints;
    }
  
