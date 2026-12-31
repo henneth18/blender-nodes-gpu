@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+
+id = "gpu_nodes_helper"
+version = "1.0.0"
+name = "GPU Nodes Helper"
+tagline = "Turn on every GPU option and find out what still runs on the CPU"
+maintainer = "henneth18"
+type = "add-on"
+website = "https://github.com/henneth18/blender-nodes-gpu"
+tags = ["System", "Geometry Nodes", "Modeling"]
+blender_version_min = "4.5.0"
+license = ["SPDX:GPL-3.0-or-later"]

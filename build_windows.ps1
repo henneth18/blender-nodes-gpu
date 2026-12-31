@@ -5,6 +5,7 @@
 .DESCRIPTION
   Các bước: tải source và thư viện chính thức, áp bản vá, build blender.exe,
   rồi ghép vào bản portable chính thức 5.2.6 (nhờ vậy vẫn có đủ kernel OptiX/CUDA của Cycles).
+  Kết quả nằm ở C:\blender-gpu-build\package.
 
   Máy tự build cần: Visual Studio 2022 (hoặc Build Tools) với "Desktop development with C++",
   Git, và khoảng 60 GB trống. CMake và Ninja có sẵn trong Visual Studio.
@@ -13,10 +14,11 @@
   powershell -ExecutionPolicy Bypass -File build_windows.ps1
 #>
 param(
-  [ValidateSet('all', 'fetch', 'configure', 'build', 'package')]
+  [ValidateSet('all', 'fetch', 'configure', 'build', 'package', 'test')]
   [string]$Stage = 'all',
   [string]$Work = "$env:SystemDrive\blender-gpu-build",
-  [switch]$Sccache
+  [switch]$Sccache,
+  [switch]$NoZip
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,7 +31,8 @@ $Source = Join-Path $Work 'blender'
 $Build = Join-Path $Work 'build'
 $Optix = Join-Path $Work 'optix'
 $Official = Join-Path $Work "blender-$Version-windows-x64.zip"
-$PackageName = "blender-$Version-gpu-nodes-windows-x64"
+$PackageName = "blender-$Version-gpu"
+$Package = Join-Path $Work "package\$PackageName"
 $Lib = 'lib/windows_x64'
 
 # Áp cho mọi lệnh git trong script này, không đụng tới cấu hình git của máy.
@@ -190,8 +193,9 @@ function Invoke-Package {
     Invoke-Tool curl.exe @('-L', '--fail', '--retry', '5', '-o', $Official,
       "https://download.blender.org/release/Blender$Series/blender-$Version-windows-x64.zip")
   }
-  $out = Join-Path $Work $PackageName
-  Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+  $out = $Package
+  Remove-Item -Recurse -Force (Split-Path $out) -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
   $unpack = Join-Path $Work 'unpack'
   Remove-Item -Recurse -Force $unpack -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $unpack | Out-Null
@@ -209,10 +213,26 @@ function Invoke-Package {
   }
 
   # Thư mục "portable": giữ thiết lập của bản này tách riêng khỏi Blender đang cài trên máy.
-  New-Item -ItemType Directory -Force -Path (Join-Path $out 'portable') | Out-Null
+  # Add-on nằm sẵn trong đó, chỉ cần bật lên.
+  $addons = Join-Path $out 'portable\scripts\addons'
+  New-Item -ItemType Directory -Force -Path $addons | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $Repo 'addon\gpu_nodes_helper') $addons
+
+  # Hướng dẫn và bài kiểm tra để chạy trên máy có card thật.
+  Copy-Item -Force (Join-Path $Repo 'package\*') $out
+  $tests = Join-Path $out 'gpu-tests'
+  New-Item -ItemType Directory -Force -Path $tests | Out-Null
+  foreach ($name in 'run_all.py', 'compare_nodes.py', 'compare_sampling.py', 'compare_geometry.py', 'benchmark.py') {
+    Copy-Item -Force (Join-Path $Repo "ci\tests\$name") $tests
+  }
+
+  if ($NoZip) {
+    Write-Host "Xong: $out"
+    return
+  }
   $zip = Join-Path $Work "$PackageName.zip"
   Remove-Item -Force $zip -ErrorAction SilentlyContinue
-  Push-Location $Work
+  Push-Location (Split-Path $out)
   try {
     Invoke-Tool tar @('-a', '-c', '-f', $zip, $PackageName)
   }
@@ -222,11 +242,57 @@ function Invoke-Package {
   Write-Host "Xong: $zip"
 }
 
+function Invoke-Test {
+  # Máy của GitHub không có GPU nên dùng OpenGL phần mềm (Mesa), trong một bản sao riêng.
+  $test = Join-Path $Work 'test'
+  Remove-Item -Recurse -Force $test -ErrorAction SilentlyContinue
+  Copy-Item -Recurse $Package $test
+  $mesa = Join-Path $Work 'mesa'
+  New-Item -ItemType Directory -Force -Path $mesa | Out-Null
+  $archive = Join-Path $mesa 'mesa.7z'
+  Invoke-Tool curl.exe @('-L', '--fail', '--retry', '5', '-o', $archive,
+    'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z')
+  Invoke-Tool 7z @('x', '-y', "-o$mesa", $archive)
+  Copy-Item (Join-Path $mesa 'x64\*.dll') $test
+  $env:GALLIUM_DRIVER = 'llvmpipe'
+  $env:PYTHONDONTWRITEBYTECODE = '1'
+  $blender = Join-Path $test 'blender.exe'
+  $run_all = @('--background', '--factory-startup', '--python-exit-code', '1',
+    '--python', (Join-Path $test 'gpu-tests\run_all.py'))
+  function Test-Step {
+    param([string]$Name, [string[]]$Arguments)
+    Write-Host "=== $Name"
+    try { Invoke-Tool $blender $Arguments }
+    catch { Write-Host $_; $script:failed += $Name }
+  }
+  $script:failed = @()
+
+  Test-Step 'Add-on' @('--background', '--python-exit-code', '1', '--python', (Join-Path $Repo 'ci\tests\addon.py'))
+  Test-Step 'OpenGL' $run_all
+  if ($env:GITHUB_ACTIONS) {
+    # Trình điều khiển Vulkan phần mềm phải đăng ký trong registry, nên chỉ làm trên máy ảo của GitHub.
+    $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+    if (-not (Test-Path $key)) {
+      New-Item -Force -Path $key | Out-Null
+    }
+    New-ItemProperty -Force -Path $key -Name (Join-Path $test 'lvp_icd.x86_64.json') -Value 0 -PropertyType DWord | Out-Null
+    Copy-Item (Join-Path $mesa 'x64\*.json') $test
+    Test-Step 'Vulkan' ($run_all + @('--', '--gpu-backend', 'vulkan'))
+  }
+  # Mở cửa sổ thật để thử phần vẽ trong viewport.
+  Test-Step 'Viewport' @('--factory-startup', '--window-geometry', '0', '0', '1200', '800',
+    '--python', (Join-Path $Repo 'ci\tests\viewport_subdivision.py'))
+  if ($script:failed) {
+    throw "Chưa đạt: $($script:failed -join ', ')"
+  }
+}
+
 switch ($Stage) {
   'fetch' { Invoke-Fetch }
   'configure' { Invoke-Configure }
   'build' { Invoke-Build }
   'package' { Invoke-Package }
+  'test' { Invoke-Test }
   'all' {
     Invoke-Fetch
     Invoke-Configure

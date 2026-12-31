@@ -81,17 +81,17 @@ jobs:
 
       - name: Package
         if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
-        run: ./ci/run-logged.ps1 -Name package -Minutes 45 -Arguments @('-Stage', 'package', '-Work', $env:WORK)
+        run: ./ci/run-logged.ps1 -Name package -Minutes 45 -Arguments @('-Stage', 'package', '-Work', $env:WORK, '-NoZip')
         env:
           LOG_TOKEN: ${{ github.token }}
 
-      - name: Upload zip
+      - name: Upload Blender
         if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
         uses: actions/upload-artifact@v4
         with:
           name: blender-5.2.6-gpu-nodes-windows-x64
-          path: C:\w\blender-5.2.6-gpu-nodes-windows-x64.zip
-          compression-level: 0
+          path: C:\w\package
+          include-hidden-files: true
 
       - name: Upload blender.exe
         if: steps.compile.outputs.state == 'done'
@@ -99,3 +99,9 @@ jobs:
         with:
           name: blender-exe
           path: C:\w\build\bin\blender.exe
+
+      - name: Test
+        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        run: ./ci/run-logged.ps1 -Name test -Minutes 40 -Arguments @('-Stage', 'test', '-Work', $env:WORK)
+        env:
+          LOG_TOKEN: ${{ github.token }}

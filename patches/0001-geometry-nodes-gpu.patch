@@ -277,10 +277,10 @@ index 48c36ac6..166e5679 100644
    BKE_node.hh
 diff --git a/source/blender/blenkernel/intern/bvhutils_gpu.cc b/source/blender/blenkernel/intern/bvhutils_gpu.cc
 new file mode 100644
-index 00000000..29a33a0e
+index 00000000..7ae613eb
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/bvhutils_gpu.cc
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,494 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -511,7 +511,7 @@ index 00000000..29a33a0e
 +          uintBitsToFloat(#[box + 3]), uintBitsToFloat(#[box + 4]), uintBitsToFloat(#[box + 5]));
 +      const float3 box_position = min(max(position, box_min), box_max);
 +      const float3 offset = position - box_position;
-+      const float distance_squared = dot(offset, offset);
++      const float distance_squared = fn_dot(offset, offset);
 +      if (distance_squared >= nearest.distance_squared) {
 +        continue;
 +      }
@@ -607,7 +607,7 @@ index 00000000..29a33a0e
 +      uintBitsToFloat(#[start + 3]), uintBitsToFloat(#[start + 4]), uintBitsToFloat(#[start + 5]));
 +  const float3 closest = fn_closest_on_segment(position, a, b);
 +  const float3 offset = position - closest;
-+  const float edge_distance_squared = dot(offset, offset);
++  const float edge_distance_squared = fn_dot(offset, offset);
 +  if (edge_distance_squared < nearest.distance_squared) {
 +    nearest.position = closest;
 +    nearest.distance_squared = edge_distance_squared;
@@ -638,7 +638,7 @@ index 00000000..29a33a0e
 +  const FnTriangle triangle = fn_triangle_#(index);
 +  const float3 closest = fn_closest_on_triangle(position, triangle.a, triangle.b, triangle.c);
 +  const float3 offset = position - closest;
-+  const float triangle_distance_squared = dot(offset, offset);
++  const float triangle_distance_squared = fn_dot(offset, offset);
 +  if (triangle_distance_squared < nearest.distance_squared) {
 +    nearest.position = closest;
 +    nearest.distance_squared = triangle_distance_squared;
@@ -685,7 +685,7 @@ index 00000000..29a33a0e
 +    kx = ky;
 +    ky = tmp;
 +  }
-+  const float sz = 1.0f / direction[kz];
++  const float sz = fn_exact_divide(1.0f, direction[kz]);
 +  const float sx = direction[kx] * sz;
 +  const float sy = direction[ky] * sz;
 +
@@ -753,11 +753,12 @@ index 00000000..29a33a0e
 +      if ((u < 0.0f || v < 0.0f || w < 0.0f) && (u > 0.0f || v > 0.0f || w > 0.0f)) {
 +        continue;
 +      }
-+      const float det = u + v + w;
++      fn_precise const float det = u + v + w;
 +      if (det == 0.0f || !(abs(det) <= 3.402823466e+38f)) {
 +        continue;
 +      }
-+      const float distance = ((u * a[kz] + v * b[kz] + w * c[kz]) * sz) * (1.0f / det);
++      fn_precise const float distance = ((u * a[kz] + v * b[kz] + w * c[kz]) * sz) *
++                                        fn_exact_divide(1.0f, det);
 +      if (distance >= 0.0f && distance < hit.distance) {
 +        hit.distance = distance;
 +        hit.index = index;
@@ -959,10 +960,10 @@ index c76b52b1..bf058004 100644
    static constexpr int8_t id = 0;
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..d4491e3f
+index 00000000..f1759680
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1232 @@
+@@ -0,0 +1,1253 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1043,13 +1044,20 @@ index 00000000..d4491e3f
 + * The operating system resets the driver when a dispatch takes too long (typically two seconds).
 + * Use multiple shorter ones if there is a lot to do.
 + */
-+static constexpr double max_cost_per_dispatch = 2.0e10;
++static constexpr double max_cost_per_dispatch = 1.0e10;
 +static constexpr int64_t max_bytes_per_dispatch = 256 * 1024 * 1024;
++/**
++ * When the cost depends on the data, the time of the first dispatches is measured to find out how
++ * many elements can be computed at once.
++ */
++static constexpr int64_t varying_cost_first_size = 16 * 1024;
++static constexpr int64_t varying_cost_max_size = 1024 * 1024;
++static constexpr double varying_cost_target_seconds = 0.1;
 +
 +/** Limits for memory and shaders that are kept around so that they can be reused. */
 +static constexpr int64_t max_cached_bytes = 512 * 1024 * 1024;
 +static constexpr int64_t max_static_bytes = 1024 * 1024 * 1024;
-+static constexpr int max_cached_shaders = 1024;
++static constexpr int max_cached_shaders = 256;
 +
 +/** Don't use the GPU anymore when it didn't provide a result that many times. */
 +static constexpr int max_failures = 3;
@@ -1713,14 +1721,27 @@ index 00000000..d4491e3f
 +    max_size = std::min(max_size, int64_t(GPU_max_work_group_count(0)) * local_size);
 +    /* Leave some space for padding between arrays. */
 +    max_size = std::max<int64_t>(max_size - 1024, local_size);
++    int64_t part_size = max_size;
++    if (code.has_varying_cost) {
++      max_size = std::min(max_size, varying_cost_max_size);
++      part_size = std::min(max_size, varying_cost_first_size);
++    }
 +
 +    bool success = true;
 +    /* Don't start working on something else while the GPU is waiting for more data. */
 +    threading::isolate_task([&]() {
 +      this->acquire_static_buffers(code.static_buffers);
-+      for (int64_t start = 0; start < size && success; start += max_size) {
-+        const IndexRange range(start, std::min(max_size, size - start));
++      int64_t start = 0;
++      while (start < size && success) {
++        const IndexRange range(start, std::min(part_size, size - start));
++        const double part_start_time = BLI_time_now_seconds();
 +        success = this->evaluate_part_on_gpu(call, code, shader, call.mask.slice(range));
++        start += range.size();
++        if (code.has_varying_cost) {
++          const double duration = std::max(BLI_time_now_seconds() - part_start_time, 1.0e-6);
++          const double factor = std::min(varying_cost_target_seconds / duration, 4.0);
++          part_size = std::clamp<int64_t>(int64_t(part_size * factor), local_size, max_size);
++        }
 +      }
 +      this->release_static_buffers(code.static_buffers);
 +    });
@@ -1947,7 +1968,8 @@ index 00000000..d4491e3f
 +    const int64_t buffer_size = (values_size + 1) * sizeof(uint32_t);
 +    const int64_t max_buffer_size = std::min<int64_t>(GPU_max_storage_buffer_size(), INT32_MAX);
 +    if (buffer_size > max_buffer_size ||
-+        params.neighbors.size * int64_t(sizeof(uint32_t)) > max_buffer_size)
++        params.neighbors.size * int64_t(sizeof(uint32_t)) > max_buffer_size ||
++        size > int64_t(GPU_max_work_group_count(0)) * local_size)
 +    {
 +      return false;
 +    }
@@ -2483,10 +2505,10 @@ index f40b3e27..dd7985f1 100644
  }  // namespace fn::multi_function
 diff --git a/source/blender/functions/FN_multi_function_gpu.hh b/source/blender/functions/FN_multi_function_gpu.hh
 new file mode 100644
-index 00000000..b2c328ef
+index 00000000..e12ea5bc
 --- /dev/null
 +++ b/source/blender/functions/FN_multi_function_gpu.hh
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,317 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -2643,6 +2665,8 @@ index 00000000..b2c328ef
 +  Vector<uint32_t> params;
 +  /** Approximate number of simple operations (e.g. additions) per element. */
 +  float cost = 0.0f;
++  /** Some elements can be much more expensive than others. */
++  bool has_varying_cost = false;
 +  /** Set when the code could not be generated. */
 +  StringRefNull unsupported_reason;
 +};
@@ -2656,6 +2680,10 @@ index 00000000..b2c328ef
 +  Vector<bool> is_param_used_;
 +  std::string code_;
 +  float cost_ = 1.0f;
++  bool has_varying_cost_ = false;
++  /** Set when the function always outputs the same value. */
++  const TypeInfo *constant_type_ = nullptr;
++  const void *constant_value_ = nullptr;
 +
 + public:
 +  CodeBuilder(ProcedureCodeGenerator &generator, int params_num);
@@ -2680,6 +2708,18 @@ index 00000000..b2c328ef
 +
 +  /** Approximate cost relative to an addition. */
 +  void set_cost(float cost);
++
++  /**
++   * Same as above but for functions whose real cost depends on the data, e.g. because they traverse
++   * a tree. It can be much higher than the typical cost.
++   */
++  void set_varying_cost(float typical_cost);
++
++  /**
++   * Use this instead of adding code when the only output always has the given value. The caller has
++   * to make sure that the value is not freed until the shader is executed.
++   */
++  void set_constant_output(const TypeInfo &type, const void *value);
 +
 +  /** Pass a value to the shader. The returned expression evaluates to that value. */
 +  std::string constant(float value);
@@ -3306,10 +3346,10 @@ index c8e6d78f..c7bd8377 100644
    SignatureBuilder builder{"Copy", signature_};
 diff --git a/source/blender/functions/intern/multi_function_gpu.cc b/source/blender/functions/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..c13fffa2
+index 00000000..9b611183
 --- /dev/null
 +++ b/source/blender/functions/intern/multi_function_gpu.cc
-@@ -0,0 +1,731 @@
+@@ -0,0 +1,789 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -3453,9 +3493,19 @@ index 00000000..c13fffa2
 +
 +  /** Instructions in the order in which they are executed. */
 +  Vector<const CallInstruction *> calls_;
-+  /** Indexed by #Variable::index_in_procedure. */
++  struct Constant {
++    const TypeInfo *type = nullptr;
++    const void *value = nullptr;
++  };
++  /**
++   * Information for every variable, indexed by #Variable::index_in_procedure. This index is not
++   * used in the code, because it depends on the values of constants. Constants with the same value
++   * share a variable, but changing one of them must not result in a different shader.
++   */
 +  Array<bool> is_read_;
-+  Array<bool> is_declared_;
++  Array<int> variable_ids_;
++  Array<Constant> constant_variables_;
++  int variables_num_ = 0;
 +
 +  Vector<std::string> global_code_;
 +  /** Index of the first constant in the parameter buffer. */
@@ -3478,8 +3528,11 @@ index 00000000..c13fffa2
 +        mask_is_range_(mask_is_range),
 +        r_code_(r_code),
 +        is_read_(procedure.variables().size(), false),
-+        is_declared_(procedure.variables().size(), false)
++        variable_ids_(procedure.variables().size(), -1),
++        constant_variables_(procedure.variables().size())
 +  {
++    /* Has to come first, because it affects the files that are included afterwards. */
++    r_code_.dependencies.append("gpu_shader_fn_precise_lib.glsl");
 +  }
 +
 +  bool generate()
@@ -3584,9 +3637,13 @@ index 00000000..c13fffa2
 +  }
 +
 + private:
-+  static std::string variable_name(const Variable &variable)
++  std::string variable_name(const Variable &variable)
 +  {
-+    return fmt::format("v{}", variable.index_in_procedure());
++    int &id = variable_ids_[variable.index_in_procedure()];
++    if (id == -1) {
++      id = variables_num_++;
++    }
++    return fmt::format("v{}", id);
 +  }
 +
 +  bool gather_instructions()
@@ -3666,7 +3723,6 @@ index 00000000..c13fffa2
 +        }
 +      }
 +      body_ += fmt::format("  {} {} = {};\n", type.glsl, variable_name(variable), expression);
-+      is_declared_[variable_i] = true;
 +    }
 +  }
 +
@@ -3718,37 +3774,19 @@ index 00000000..c13fffa2
 +  {
 +    const MultiFunction &fn = call.fn();
 +    CodeBuilder builder{*this, fn.param_amount()};
-+
-+    Array<std::string, 16> param_names(fn.param_amount());
 +    for (const int i : fn.param_indices()) {
 +      const ParamType param_type = fn.param_type(i);
 +      if (!param_type.data_type().is_single() ||
-+          param_type.interface_type() == ParamType::Mutable)
++          param_type.interface_type() == ParamType::Mutable ||
++          !get_type_info(param_type.data_type().single_type()))
 +      {
 +        r_code_.unsupported_reason = fn.name();
 +        return false;
 +      }
-+      const Variable *variable = call.params()[i];
-+      if (param_type.interface_type() == ParamType::Input) {
-+        BLI_assert(is_declared_[variable->index_in_procedure()]);
-+        param_names[i] = variable_name(*variable);
-+        continue;
++      if (param_type.interface_type() == ParamType::Output) {
++        const Variable *variable = call.params()[i];
++        builder.is_param_used_[i] = variable && is_read_[variable->index_in_procedure()];
 +      }
-+      const TypeInfo *type = get_type_info(param_type.data_type().single_type());
-+      if (!type) {
-+        r_code_.unsupported_reason = fn.name();
-+        return false;
-+      }
-+      if (variable) {
-+        param_names[i] = variable_name(*variable);
-+        is_declared_[variable->index_in_procedure()] = true;
-+        builder.is_param_used_[i] = is_read_[variable->index_in_procedure()];
-+      }
-+      else {
-+        param_names[i] = fmt::format("unused{}_{}", calls_.first_index_of(&call), i);
-+        builder.is_param_used_[i] = false;
-+      }
-+      body_ += fmt::format("  {} {};\n", type->glsl, param_names[i]);
 +    }
 +
 +    fn.prepare_for_execution();
@@ -3756,9 +3794,51 @@ index 00000000..c13fffa2
 +      r_code_.unsupported_reason = fn.name();
 +      return false;
 +    }
++    if (builder.constant_type_) {
++      /* The value is added when it is used. */
++      if (const Variable *variable = call.params()[0]) {
++        constant_variables_[variable->index_in_procedure()] = {builder.constant_type_,
++                                                               builder.constant_value_};
++      }
++      return true;
++    }
 +    r_code_.cost += builder.cost_;
++    r_code_.has_varying_cost |= builder.has_varying_cost_;
++
++    std::string constants_code;
++    Array<std::string, 16> param_names(fn.param_amount());
++    for (const int i : fn.param_indices()) {
++      const Variable *variable = call.params()[i];
++      if (fn.param_type(i).interface_type() == ParamType::Input) {
++        const Constant &constant = constant_variables_[variable->index_in_procedure()];
++        if (constant.type) {
++          param_names[i] = fmt::format("constant_{}", i);
++          constants_code += fmt::format("    const {} {} = {};\n",
++                                        constant.type->glsl,
++                                        param_names[i],
++                                        this->add_constant(*constant.type, constant.value));
++        }
++        else {
++          param_names[i] = this->variable_name(*variable);
++        }
++        continue;
++      }
++      if (variable) {
++        param_names[i] = this->variable_name(*variable);
++      }
++      else {
++        param_names[i] = fmt::format("v{}", variables_num_++);
++      }
++      /* Prevents the compiler from merging or reordering operations. A combined multiplication and
++       * addition is more precise, but then the result can be different from the CPU. For example,
++       * the difference of two products would not be exactly zero anymore when they are the same. */
++      const TypeInfo &type = *get_type_info(fn.param_type(i).data_type().single_type());
++      const char *qualifier = type.storage == TypeInfo::Storage::Float ? "FN_PRECISE " : "";
++      body_ += fmt::format("  {}{} {};\n", qualifier, type.glsl, param_names[i]);
++    }
 +
 +    body_ += "  {\n";
++    body_ += constants_code;
 +    this->add_with_replaced_params(builder.code_, param_names);
 +    body_ += "  }\n";
 +    return true;
@@ -3788,6 +3868,13 @@ index 00000000..c13fffa2
 +    for (const int i : r_code_.outputs.index_range()) {
 +      const Output &output = r_code_.outputs[i];
 +      const Variable &variable = *procedure_.params()[output_params[output.param_index]].variable;
++      const Constant &constant = constant_variables_[variable.index_in_procedure()];
++      if (constant.type && variable_ids_[variable.index_in_procedure()] == -1) {
++        body_ += fmt::format("  const {} {} = {};\n",
++                             constant.type->glsl,
++                             this->variable_name(variable),
++                             this->add_constant(*constant.type, constant.value));
++      }
 +      const int start_param = PARAMS_HEADER_SIZE + int(r_code_.inputs.size()) + i;
 +      for (const int word : IndexRange(output.type->words)) {
 +        body_ += fmt::format("  out_buf[params_buf[{}] + fn_i * {}u + {}u] = {};\n",
@@ -3840,7 +3927,6 @@ index 00000000..c13fffa2
 +    memcpy(&r_code_.params[PARAMS_LUMINANCE], colorspace::luma_coefficients, sizeof(float3));
 +    r_code_.params.extend(constants_);
 +    r_code_.params.extend(data_);
-+    r_code_.dependencies.append_non_duplicates("gpu_shader_fn_math_lib.glsl");
 +  }
 +};
 +
@@ -3896,6 +3982,19 @@ index 00000000..c13fffa2
 +void CodeBuilder::set_cost(const float cost)
 +{
 +  cost_ = cost;
++}
++
++void CodeBuilder::set_varying_cost(const float typical_cost)
++{
++  cost_ = typical_cost;
++  has_varying_cost_ = true;
++}
++
++void CodeBuilder::set_constant_output(const TypeInfo &type, const void *value)
++{
++  constant_type_ = &type;
++  constant_value_ = value;
++  cost_ = 0.0f;
 +}
 +
 +std::string CodeBuilder::constant(const float value)
@@ -4015,8 +4114,7 @@ index 00000000..c13fffa2
 +  if (!type_info) {
 +    return false;
 +  }
-+  builder.add(fmt::format("$0 = {};\n", builder.constant(*type_info, value)));
-+  builder.set_cost(0.0f);
++  builder.set_constant_output(*type_info, value);
 +  return true;
 +}
 +
@@ -4845,20 +4943,21 @@ index c7418c19..755f7985 100644
                                     MutableSpan<Result> r_results) const
  {
 diff --git a/source/blender/gpu/CMakeLists.txt b/source/blender/gpu/CMakeLists.txt
-index ebf0ae9c..ef5d9aab 100644
+index ebf0ae9c..b5f37152 100644
 --- a/source/blender/gpu/CMakeLists.txt
 +++ b/source/blender/gpu/CMakeLists.txt
-@@ -591,6 +591,9 @@ set(GLSL_SRC
+@@ -591,6 +591,10 @@ set(GLSL_SRC
    shaders/common/gpu_shader_common_math.glsl
    shaders/common/gpu_shader_common_mix_rgb.glsl
    shaders/common/gpu_shader_debug_gradients_lib.glsl
 +  shaders/common/gpu_shader_fn_geometry_lib.glsl
 +  shaders/common/gpu_shader_fn_image_lib.glsl
 +  shaders/common/gpu_shader_fn_math_lib.glsl
++  shaders/common/gpu_shader_fn_precise_lib.glsl
    shaders/common/gpu_shader_fullscreen_vert.glsl
    shaders/common/gpu_shader_fullscreen_lib.glsl
    shaders/common/gpu_shader_index_load_lib.glsl
-@@ -739,6 +742,9 @@ set(GLSL_SRC
+@@ -739,6 +743,9 @@ set(GLSL_SRC
    shaders/gpu_shader_display_fallback_vert.glsl
    shaders/gpu_shader_display_fallback_frag.glsl
  
@@ -4921,10 +5020,10 @@ index adb69165..e0d5a15e 100644
  void GLStorageBuf::sync_as_indirect_buffer()
 diff --git a/source/blender/gpu/shaders/common/gpu_shader_fn_geometry_lib.glsl b/source/blender/gpu/shaders/common/gpu_shader_fn_geometry_lib.glsl
 new file mode 100644
-index 00000000..aa14ec48
+index 00000000..7cfdab69
 --- /dev/null
 +++ b/source/blender/gpu/shaders/common/gpu_shader_fn_geometry_lib.glsl
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,171 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -4946,9 +5045,37 @@ index 00000000..aa14ec48
 +  const float3 normal = float3(n1.y * n2.z - n1.z * n2.y,
 +                               n1.z * n2.x - n1.x * n2.z,
 +                               n1.x * n2.y - n1.y * n2.x);
-+  const float length_squared = dot(normal, normal);
++  const float length_squared = fn_dot(normal, normal);
 +  /* A larger value causes normalize errors in a scaled down models with extreme close. */
 +  return (length_squared > 1.0e-35f) ? normal / sqrt(length_squared) : float3(0.0f);
++}
++
++/**
++ * The closest point is often on an edge or vertex that is used by multiple triangles. Then rounding
++ * errors determine which triangle is used. The functions below avoid operations whose result is
++ * not exactly the same as in C++, so that the same triangle is found.
++ */
++
++/* The precision of the division operator depends on the GPU. */
++float fn_exact_divide(float a, float b)
++{
++  const float quotient = a / b;
++  FN_PRECISE const float result = quotient + fn_exact_multiply_add(-quotient, b, a) / b;
++  return result;
++}
++
++/* Computes `a + b * factor`. */
++float3 fn_exact_multiply_add(float3 a, float3 b, float factor)
++{
++  FN_PRECISE const float3 result = a + b * factor;
++  return result;
++}
++
++/* Computes `a * d - b * c`. */
++float fn_exact_determinant(float a, float b, float c, float d)
++{
++  FN_PRECISE const float result = a * d - b * c;
++  return result;
 +}
 +
 +/* Same as #closest_on_tri_to_point_v3. */
@@ -4957,60 +5084,65 @@ index 00000000..aa14ec48
 +  const float3 ab = b - a;
 +  const float3 ac = c - a;
 +  const float3 ap = p - a;
-+  const float d1 = dot(ab, ap);
-+  const float d2 = dot(ac, ap);
++  const float d1 = fn_dot(ab, ap);
++  const float d2 = fn_dot(ac, ap);
 +  if (d1 <= 0.0f && d2 <= 0.0f) {
 +    return a;
 +  }
 +  const float3 bp = p - b;
-+  const float d3 = dot(ab, bp);
-+  const float d4 = dot(ac, bp);
++  const float d3 = fn_dot(ab, bp);
++  const float d4 = fn_dot(ac, bp);
 +  if (d3 >= 0.0f && d4 <= d3) {
 +    return b;
 +  }
-+  const float vc = d1 * d4 - d3 * d2;
++  const float vc = fn_exact_determinant(d1, d3, d2, d4);
 +  if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
 +    const float ab_squared = d1 - d3;
-+    return (ab_squared == 0.0f) ? a : a + ab * (d1 / ab_squared);
++    return (ab_squared == 0.0f) ? a :
++                                  fn_exact_multiply_add(a, ab, fn_exact_divide(d1, ab_squared));
 +  }
 +  const float3 cp = p - c;
-+  const float d5 = dot(ab, cp);
-+  const float d6 = dot(ac, cp);
++  const float d5 = fn_dot(ab, cp);
++  const float d6 = fn_dot(ac, cp);
 +  if (d6 >= 0.0f && d5 <= d6) {
 +    return c;
 +  }
-+  const float vb = d5 * d2 - d1 * d6;
++  const float vb = fn_exact_determinant(d5, d1, d6, d2);
 +  if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
 +    const float ac_squared = d2 - d6;
-+    return (ac_squared == 0.0f) ? a : a + ac * (d2 / ac_squared);
++    return (ac_squared == 0.0f) ? a :
++                                  fn_exact_multiply_add(a, ac, fn_exact_divide(d2, ac_squared));
 +  }
-+  const float va = d3 * d6 - d5 * d4;
++  const float va = fn_exact_determinant(d3, d5, d4, d6);
 +  if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
 +    const float bc_squared = (d4 - d3) + (d5 - d6);
-+    return (bc_squared == 0.0f) ? b : (c - b) * ((d4 - d3) / bc_squared) + b;
++    return (bc_squared == 0.0f) ?
++               b :
++               fn_exact_multiply_add(b, c - b, fn_exact_divide(d4 - d3, bc_squared));
 +  }
-+  const float denominator = 1.0f / (va + vb + vc);
-+  const float v = vb * denominator;
-+  const float w = vc * denominator;
-+  return (a + ab * v) + ac * w;
++  FN_PRECISE const float sum = va + vb + vc;
++  const float denominator = fn_exact_divide(1.0f, sum);
++  FN_PRECISE const float v = vb * denominator;
++  FN_PRECISE const float w = vc * denominator;
++  return fn_exact_multiply_add(fn_exact_multiply_add(a, ab, v), ac, w);
 +}
 +
 +/* Same as #closest_to_line_segment_v3. */
 +float3 fn_closest_on_segment(float3 p, float3 a, float3 b)
 +{
 +  const float3 direction = b - a;
-+  const float length_squared = dot(direction, direction);
-+  if (length_squared == 0.0f) {
++  if (direction.x == 0.0f && direction.y == 0.0f && direction.z == 0.0f) {
 +    return a;
 +  }
-+  const float factor = dot(direction, p - a) / length_squared;
++  const float factor = fn_exact_divide(fn_dot(direction, p - a),
++                                       fn_dot(direction, direction));
 +  if (factor <= 0.0f) {
 +    return a;
 +  }
 +  if (factor >= 1.0f) {
 +    return b;
 +  }
-+  return a + direction * factor;
++  return fn_exact_multiply_add(a, direction, factor);
 +}
 +
 +float fn_triangle_signed_area(float2 v1, float2 v2, float2 v3)
@@ -5119,10 +5251,10 @@ index 00000000..1eff0005
 +}
 diff --git a/source/blender/gpu/shaders/common/gpu_shader_fn_math_lib.glsl b/source/blender/gpu/shaders/common/gpu_shader_fn_math_lib.glsl
 new file mode 100644
-index 00000000..d721426d
+index 00000000..4bd69832
 --- /dev/null
 +++ b/source/blender/gpu/shaders/common/gpu_shader_fn_math_lib.glsl
-@@ -0,0 +1,1482 @@
+@@ -0,0 +1,1544 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -5149,6 +5281,40 @@ index 00000000..d721426d
 +
 +#define FN_PI 3.14159265358979323846f
 +#define FN_PI_2 1.57079632679489661923f
++
++/* -------------------------------------------------------------------- */
++/** \name Products
++ *
++ * The builtin functions may skip rounding intermediate results. Then the result for parallel or
++ * perpendicular vectors is not exactly zero like in C++.
++ * \{ */
++
++float fn_dot(float2 a, float2 b)
++{
++  FN_PRECISE const float result = a.x * b.x + a.y * b.y;
++  return result;
++}
++
++float fn_dot(float3 a, float3 b)
++{
++  FN_PRECISE const float result = a.x * b.x + a.y * b.y + a.z * b.z;
++  return result;
++}
++
++float fn_dot(float4 a, float4 b)
++{
++  FN_PRECISE const float result = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
++  return result;
++}
++
++float3 fn_cross(float3 a, float3 b)
++{
++  FN_PRECISE const float3 result = float3(
++      a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
++  return result;
++}
++
++/** \} */
 +
 +/* -------------------------------------------------------------------- */
 +/** \name Conversions
@@ -5270,12 +5436,16 @@ index 00000000..d721426d
 +  if (base < 0.0f && !exponent_is_int) {
 +    return 0.0f;
 +  }
-+  if (base == 0.0f) {
-+    return (exponent > 0.0f) ? 0.0f : uintBitsToFloat(0x7F800000u);
-+  }
-+  const float result = fn_exp(exponent * fn_log(abs(base)));
 +  const bool exponent_is_odd = exponent_is_int && abs(exponent) < 16777216.0f &&
 +                               (int(exponent) & 1) != 0;
++  if (base == 0.0f) {
++    if (exponent > 0.0f) {
++      return 0.0f;
++    }
++    /* The result is infinity with the sign of the zero for odd exponents. */
++    return uintBitsToFloat(0x7F800000u | (exponent_is_odd ? floatBitsToUint(base) : 0u));
++  }
++  const float result = fn_exp(exponent * fn_log(abs(base)));
 +  return (base < 0.0f && exponent_is_odd) ? -result : result;
 +}
 +
@@ -5334,7 +5504,15 @@ index 00000000..d721426d
 +{
 +  const float n = floor(x * 0.63661977236758134f + 0.5f);
 +  r_quadrant = int(n);
-+  FN_PRECISE float r = fma(n, -1.5707962512969971f, x);
++  FN_PRECISE float r;
++  if (abs(n) <= 8192.0f) {
++    /* The first two factors only use a few bits so that the products are exact. */
++    r = x - n * 1.5703125f;
++    r = r - n * 4.837512969970703125e-4f;
++    r = r - n * 7.54978995489188216e-8f;
++    return r;
++  }
++  r = fma(n, -1.5707962512969971f, x);
 +  r = fma(n, -7.5497894158615964e-8f, r);
 +  r = fma(n, -5.3903029534742384e-15f, r);
 +  return r;
@@ -5486,6 +5664,22 @@ index 00000000..d721426d
 +  return float3(fn_safe_divide(a.x, b.x), fn_safe_divide(a.y, b.y), fn_safe_divide(a.z, b.z));
 +}
 +
++/* Compute `a * b + c` without rounding the product. The `fma` function doesn't always do that. */
++float fn_exact_multiply_add(float a, float b, float c)
++{
++  FN_PRECISE const float product = a * b;
++  FN_PRECISE const float a_scaled = a * 4097.0f;
++  FN_PRECISE const float a_high = a_scaled - (a_scaled - a);
++  FN_PRECISE const float a_low = a - a_high;
++  FN_PRECISE const float b_scaled = b * 4097.0f;
++  FN_PRECISE const float b_high = b_scaled - (b_scaled - b);
++  FN_PRECISE const float b_low = b - b_high;
++  FN_PRECISE const float error = ((a_high * b_high - product) + a_high * b_low + a_low * b_high) +
++                                 a_low * b_low;
++  FN_PRECISE const float result = (c + product) + error;
++  return result;
++}
++
 +/* The result has the same sign as the dividend. */
 +float fn_safe_fmod(float a, float b)
 +{
@@ -5496,7 +5690,7 @@ index 00000000..d721426d
 +  FN_PRECISE float r = abs(a);
 +  /* A single step is enough unless the quotient is larger than what a float can represent. */
 +  for (int i = 0; i < 4 && (r >= divisor || r < 0.0f); i++) {
-+    r = fma(-floor(r / divisor), divisor, r);
++    r = fn_exact_multiply_add(-floor(r / divisor), divisor, r);
 +  }
 +  return (a < 0.0f) ? -r : r;
 +}
@@ -5656,7 +5850,7 @@ index 00000000..d721426d
 +
 +float3 fn_normalize(float3 a)
 +{
-+  const float length_squared = dot(a, a);
++  const float length_squared = fn_dot(a, a);
 +  return (length_squared > 1.0e-35f) ? a / sqrt(length_squared) : float3(0.0f);
 +}
 +
@@ -5678,19 +5872,19 @@ index 00000000..d721426d
 +
 +float3 fn_project(float3 a, float3 b)
 +{
-+  return fn_is_zero(b) ? float3(0.0f) : b * (dot(a, b) / dot(b, b));
++  return fn_is_zero(b) ? float3(0.0f) : b * (fn_dot(a, b) / fn_dot(b, b));
 +}
 +
 +float3 fn_reflect(float3 incident, float3 normal)
 +{
 +  const float3 n = fn_normalize(normal);
-+  return incident - 2.0f * dot(n, incident) * n;
++  return incident - 2.0f * fn_dot(n, incident) * n;
 +}
 +
 +float3 fn_refract(float3 incident, float3 normal, float eta)
 +{
 +  const float3 n = fn_normalize(normal);
-+  const float dot_ni = dot(n, incident);
++  const float dot_ni = fn_dot(n, incident);
 +  const float k = 1.0f - eta * eta * (1.0f - dot_ni * dot_ni);
 +  if (k < 0.0f) {
 +    return float3(0.0f);
@@ -5700,7 +5894,7 @@ index 00000000..d721426d
 +
 +float fn_angle_normalized(float3 a, float3 b)
 +{
-+  if (dot(a, b) >= 0.0f) {
++  if (fn_dot(a, b) >= 0.0f) {
 +    return 2.0f * fn_safe_asin(distance(a, b) / 2.0f);
 +  }
 +  return FN_PI - 2.0f * fn_safe_asin(distance(a, -b) / 2.0f);
@@ -5713,10 +5907,10 @@ index 00000000..d721426d
 +
 +float fn_angle_signed_on_axis(float3 a, float3 b, float3 axis)
 +{
-+  const float3 a_projected = a - axis * dot(a, axis);
-+  const float3 b_projected = b - axis * dot(b, axis);
++  const float3 a_projected = a - axis * fn_dot(a, axis);
++  const float3 b_projected = b - axis * fn_dot(b, axis);
 +  const float angle = fn_angle(a_projected, b_projected);
-+  return (dot(cross(b_projected, a_projected), axis) < 0.0f) ? FN_PI * 2.0f - angle : angle;
++  return (fn_dot(fn_cross(b_projected, a_projected), axis) < 0.0f) ? FN_PI * 2.0f - angle : angle;
 +}
 +
 +float fn_average(float3 a)
@@ -5752,7 +5946,7 @@ index 00000000..d721426d
 +
 +float4 fn_quaternion_invert(float4 q)
 +{
-+  const float length_squared = dot(q, q);
++  const float length_squared = fn_dot(q, q);
 +  if (length_squared == 0.0f) {
 +    return fn_quaternion_identity();
 +  }
@@ -5761,7 +5955,7 @@ index 00000000..d721426d
 +
 +float4 fn_quaternion_normalize(float4 q)
 +{
-+  const float len = sqrt(dot(q, q));
++  const float len = sqrt(fn_dot(q, q));
 +  return (len != 0.0f) ? q * (1.0f / len) : fn_quaternion_identity();
 +}
 +
@@ -5826,7 +6020,7 @@ index 00000000..d721426d
 +float4 fn_quaternion_interpolate(float4 a, float4 b, float t)
 +{
 +  float4 difference = fn_quaternion_multiply(fn_quaternion_conjugate(a), b);
-+  if (dot(a, b) < 0.0f) {
++  if (fn_dot(a, b) < 0.0f) {
 +    difference = -difference;
 +  }
 +  return fn_quaternion_multiply(a, fn_quaternion_pow(difference, t));
@@ -5921,7 +6115,7 @@ index 00000000..d721426d
 +  }
 +  const float4 q = fn_quaternion_from_positive_matrix((det < 0.0f) ? -mat : mat);
 +  /* Only fix larger errors like in C++. */
-+  const float length_squared = dot(q, q);
++  const float length_squared = fn_dot(q, q);
 +  return (abs(length_squared - 1.0f) >= 0.0002f) ? q * (1.0f / sqrt(length_squared)) : q;
 +}
 +
@@ -6020,21 +6214,21 @@ index 00000000..d721426d
 +  const bool primary_is_non_zero = !fn_is_zero(primary);
 +  const bool secondary_is_non_zero = !fn_is_zero(secondary);
 +  if (primary_is_non_zero && secondary_is_non_zero) {
-+    tertiary = cross(primary, secondary);
++    tertiary = fn_cross(primary, secondary);
 +    if (fn_is_zero(tertiary)) {
 +      tertiary = fn_orthogonal(primary);
 +    }
 +    tertiary = fn_normalize(tertiary);
-+    secondary = cross(tertiary, primary);
++    secondary = fn_cross(tertiary, primary);
 +  }
 +  else if (primary_is_non_zero) {
 +    secondary = fn_normalize(fn_orthogonal(primary));
-+    tertiary = cross(primary, secondary);
++    tertiary = fn_cross(primary, secondary);
 +  }
 +  else if (secondary_is_non_zero) {
 +    secondary = fn_normalize(secondary);
 +    primary = fn_normalize(fn_orthogonal(secondary));
-+    tertiary = cross(primary, secondary);
++    tertiary = fn_cross(primary, secondary);
 +  }
 +  else {
 +    return fn_quaternion_identity();
@@ -6605,6 +6799,63 @@ index 00000000..d721426d
 +}
 +
 +/** \} */
+diff --git a/source/blender/gpu/shaders/common/gpu_shader_fn_precise_lib.glsl b/source/blender/gpu/shaders/common/gpu_shader_fn_precise_lib.glsl
+new file mode 100644
+index 00000000..1e5b4b7f
+--- /dev/null
++++ b/source/blender/gpu/shaders/common/gpu_shader_fn_precise_lib.glsl
+@@ -0,0 +1,51 @@
++/* SPDX-FileCopyrightText: 2026 Blender Authors
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later */
++
++#pragma once
++
++/**
++ * Some functions are shared with materials, where the precision is less important than performance.
++ * The macros below replace the builtin functions which have a low precision on some GPUs, so that
++ * geometry nodes compute the same result as on the CPU. This has to be included first.
++ */
++
++#include "gpu_shader_fn_math_lib.glsl"
++
++float fn_atan(float y, float x)
++{
++  return fn_atan2(y, x);
++}
++
++/**
++ * In C++, adding the offset of a cell turns negative into positive zero. Compilers for the GPU tend
++ * to ignore the sign of zero, but it makes a difference when the value is hashed afterwards.
++ */
++float fn_positive_zero(float a)
++{
++  return (floatBitsToUint(a) == 0x80000000u) ? 0.0f : a;
++}
++float2 fn_positive_zero(float2 a)
++{
++  return float2(fn_positive_zero(a.x), fn_positive_zero(a.y));
++}
++float3 fn_positive_zero(float3 a)
++{
++  return float3(fn_positive_zero(a.xy), fn_positive_zero(a.z));
++}
++float4 fn_positive_zero(float4 a)
++{
++  return float4(fn_positive_zero(a.xy), fn_positive_zero(a.zw));
++}
++
++#define sin fn_sin
++#define cos fn_cos
++#define tan fn_tan
++#define acos fn_safe_acos
++#define asin fn_safe_asin
++#define atan fn_atan
++#define exp fn_exp
++#define log fn_log
++#define pow fn_safe_pow
++#define dot fn_dot
++#define cross fn_cross
 diff --git a/source/blender/gpu/shaders/gpu_shader_fn_procedure_comp.glsl b/source/blender/gpu/shaders/gpu_shader_fn_procedure_comp.glsl
 new file mode 100644
 index 00000000..3fa2286b
@@ -7277,7 +7528,7 @@ index 302c0bf6..d4f9dde9 100644
  }
  
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc b/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
-index 72400f98..dbf6c63f 100644
+index 72400f98..719d0ca6 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
 @@ -2,6 +2,8 @@
@@ -7465,7 +7716,7 @@ index 72400f98..dbf6c63f 100644
 +
 +    BUFFER_FOR_CPP_TYPE_VALUE(type, default_value);
 +    type.copy_construct(type.default_value(), default_value);
-+    builder.include("gpu_shader_fn_math_lib.glsl");
++    const std::string curves_num = builder.constant(curves.curves_num());
 +    builder.add(fmt::format(
 +        "$2 = float3(0.0f);\n"
 +        "$3 = float3(0.0f);\n"
@@ -7483,7 +7734,7 @@ index 72400f98..dbf6c63f 100644
 +        "  point_b = curve.x;\n"
 +        "}}\n",
 +        builder.constant(*type_info, default_value),
-+        builder.constant(int(curve_data.size())),
++        curves_num,
 +        lookup(VArray<int4>::from_container(std::move(curve_data)), "$0")));
 +    type.destruct(default_value);
 +
@@ -7962,7 +8213,7 @@ index 99ac7975..4971eae2 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
-index d3e1d495..fc68bfa8 100644
+index d3e1d495..ec24a14b 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 @@ -2,9 +2,12 @@
@@ -8040,7 +8291,7 @@ index d3e1d495..fc68bfa8 100644
 +        "  $2 = nearest.position;\n"
 +        "  $3 = sqrt(nearest.distance_squared);\n"
 +        "}\n");
-+    builder.set_cost(3000.0f);
++    builder.set_varying_cost(3000.0f);
 +    return true;
 +  }
 +
@@ -8048,7 +8299,7 @@ index d3e1d495..fc68bfa8 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_raycast.cc b/source/blender/nodes/geometry/nodes/node_geo_raycast.cc
-index 97b0c2cc..ad5b2977 100644
+index 97b0c2cc..94fa1e82 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_raycast.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_raycast.cc
 @@ -2,9 +2,12 @@
@@ -8094,7 +8345,7 @@ index 97b0c2cc..ad5b2977 100644
 +                    "$7 = hit.index;\n",
 +                    gpu_tree->name,
 +                    *gpu_triangles));
-+    builder.set_cost(4000.0f);
++    builder.set_varying_cost(4000.0f);
 +    return true;
 +  }
 +
@@ -8102,7 +8353,7 @@ index 97b0c2cc..ad5b2977 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
-index b015839b..88f0d6b4 100644
+index b015839b..4472a38f 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest.cc
 @@ -2,12 +2,15 @@
@@ -8130,7 +8381,7 @@ index b015839b..88f0d6b4 100644
 +    if (!src_component_) {
 +      return false;
 +    }
-+    builder.set_cost(3000.0f);
++    builder.set_varying_cost(3000.0f);
 +    if (src_component_->type() == GeometryComponent::Type::PointCloud) {
 +      const PointCloud &pointcloud =
 +          *static_cast<const bke::PointCloudComponent *>(src_component_)->get();
@@ -8218,7 +8469,7 @@ index b015839b..88f0d6b4 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
-index 6e7c4146..cb59e3a8 100644
+index 6e7c4146..59d384c2 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
 @@ -2,7 +2,10 @@
@@ -8258,7 +8509,7 @@ index 6e7c4146..cb59e3a8 100644
 +        "}}\n",
 +        builder.constant(group_indices_[0]),
 +        gpu_tree->name));
-+    builder.set_cost(3000.0f);
++    builder.set_varying_cost(3000.0f);
 +    return true;
 +  }
 +
@@ -8266,7 +8517,7 @@ index 6e7c4146..cb59e3a8 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
-index b8aaa7bd..def7c6d1 100644
+index b8aaa7bd..6150abf6 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
 @@ -2,6 +2,8 @@
@@ -8368,7 +8619,7 @@ index b8aaa7bd..def7c6d1 100644
 +        "  $2 = -1;\n"
 +        "  $3 = float3(0.0f);\n"
 +        "}\n");
-+    builder.set_cost(200.0f);
++    builder.set_varying_cost(200.0f);
 +    return true;
 +  }
 +
@@ -8376,11 +8627,14 @@ index b8aaa7bd..def7c6d1 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
-index 2db41a68..cb250b3c 100644
+index 2db41a68..c2a4d2f8 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
-@@ -7,8 +7,10 @@
+@@ -5,10 +5,13 @@
+ #include "DNA_modifier_types.h"
+ 
  #include "BKE_attribute.hh"
++#include "BKE_compute_contexts.hh"
  #include "BKE_lib_id.hh"
  #include "BKE_mesh.hh"
 +#include "BKE_node_runtime.hh"
@@ -8390,7 +8644,7 @@ index 2db41a68..cb250b3c 100644
  
  #include "RNA_enum_types.hh"
  
-@@ -17,6 +19,8 @@
+@@ -17,6 +20,8 @@
  
  #include "FN_multi_function_builder.hh"
  
@@ -8399,7 +8653,7 @@ index 2db41a68..cb250b3c 100644
  #include "node_geometry_util.hh"
  
  namespace blender::nodes::node_geo_subdivision_surface_cc {
-@@ -105,6 +109,79 @@ static fn::Field<float> clamp_crease(fn::Field<float> crease_field)
+@@ -105,6 +110,80 @@ static fn::Field<float> clamp_crease(fn::Field<float> crease_field)
    return fn::Field<float>(fn::FieldOperation::from(clamp_fn, {std::move(crease_field)}));
  }
  
@@ -8427,10 +8681,11 @@ index 2db41a68..cb250b3c 100644
 + */
 +static bool mesh_is_only_used_by_modifier_output(const GeoNodeExecParams &params)
 +{
-+  const bNodeTree &tree = params.node().owner_tree();
-+  if (&tree != params.user_data()->call_data->root_ntree) {
++  if (!dynamic_cast<const bke::ModifierComputeContext *>(params.user_data()->compute_context)) {
++    /* The node is in a zone or in a nested group. */
 +    return false;
 +  }
++  const bNodeTree &tree = params.node().owner_tree();
 +  if (tree.interface_outputs().size() != 1) {
 +    /* Other outputs can be stored as attributes on the subdivided mesh. */
 +    return false;
@@ -8479,7 +8734,7 @@ index 2db41a68..cb250b3c 100644
  static Mesh *mesh_subsurf_calc(const Mesh *mesh,
                                 const int level,
                                 const int quality,
-@@ -144,15 +221,8 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
+@@ -144,15 +223,8 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
    mesh_settings.resolution = (1 << level) + 1;
    mesh_settings.use_optimal_display = false;
  
@@ -8497,7 +8752,7 @@ index 2db41a68..cb250b3c 100644
  
    bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, mesh);
    if (!subdiv) {
-@@ -215,6 +285,15 @@ static void node_geo_exec(GeoNodeExecParams params)
+@@ -215,6 +287,15 @@ static void node_geo_exec(GeoNodeExecParams params)
      return;
    }
  
@@ -9027,7 +9282,7 @@ index 15d86abe..11125f93 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc b/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
-index 72bf9f0a..fe391b2a 100644
+index 72bf9f0a..9e161576 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
 @@ -2,8 +2,12 @@
@@ -9043,20 +9298,50 @@ index 72bf9f0a..fe391b2a 100644
  #include "node_shader_util.hh"
  #include "node_util.hh"
  
-@@ -295,6 +299,19 @@ class BrickFunction : public mf::MultiFunction {
+@@ -295,6 +299,49 @@ class BrickFunction : public mf::MultiFunction {
      });
    }
  
 +  bool build_gpu_code(mf::gpu::CodeBuilder &builder) const override
 +  {
-+    builder.include("gpu_shader_material_tex_brick.glsl");
-+    builder.add(fmt::format("node_tex_brick($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, {}, float({}), {}, "
-+                            "float({}), $10, $11);\n",
-+                            builder.constant(offset_),
-+                            builder.constant(offset_freq_),
-+                            builder.constant(squash_),
-+                            builder.constant(squash_freq_)));
-+    builder.set_cost(60.0f);
++    builder.include("gpu_shader_common_hash.glsl");
++    builder.add(
++        fmt::format("const float3 p = $0 * $4;\n"
++                    "const int row = fn_int(floor(p.y / $9));\n"
++                    "const int offset_frequency = {};\n"
++                    "const int squash_frequency = {};\n"
++                    "float brick_width = $8;\n"
++                    "float offset = 0.0f;\n"
++                    "if (offset_frequency != 0 && squash_frequency != 0) {{\n"
++                    "  brick_width *= (fn_remainder(row, squash_frequency) != 0) ? 1.0f : {};\n"
++                    "  offset = (fn_remainder(row, offset_frequency) != 0) ? 0.0f : brick_width * {};\n"
++                    "}}\n",
++                    builder.constant(offset_freq_),
++                    builder.constant(squash_freq_),
++                    builder.constant(squash_),
++                    builder.constant(offset_)));
++    builder.add(
++        "const int brick = fn_int(floor((p.x + offset) / brick_width));\n"
++        "const float x = (p.x + offset) - brick_width * float(brick);\n"
++        "const float y = p.y - $9 * float(row);\n"
++        "const float tint = clamp(\n"
++        "    integer_noise((row << 16) + (brick & 0xFFFF)) + $7, 0.0f, 1.0f);\n"
++        "const float edge_distance = min(min(x, y), min(brick_width - x, $9 - y));\n"
++        "float mortar = 0.0f;\n"
++        "if (edge_distance < $5) {\n"
++        "  const float factor = 1.0f - edge_distance / $5;\n"
++        "  if ($6 == 0.0f || !(factor < $6)) {\n"
++        "    mortar = 1.0f;\n"
++        "  }\n"
++        "  else {\n"
++        "    const float f = factor / $6;\n"
++        "    mortar = 3.0f * (f * f) - 2.0f * (f * f) * f;\n"
++        "  }\n"
++        "}\n"
++        "const float4 color = (mortar == 1.0f) ? $1 : $1 * (1.0f - tint) + $2 * tint;\n"
++        "$10 = color * (1.0f - mortar) + $3 * mortar;\n"
++        "$11 = mortar;\n");
++    builder.set_cost(80.0f);
 +    return true;
 +  }
 +
@@ -9064,7 +9349,7 @@ index 72bf9f0a..fe391b2a 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_tex_gabor.cc b/source/blender/nodes/shader/nodes/node_shader_tex_gabor.cc
-index ea669776..cf630731 100644
+index ea669776..f2507d72 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_tex_gabor.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_tex_gabor.cc
 @@ -2,8 +2,12 @@
@@ -9080,7 +9365,7 @@ index ea669776..cf630731 100644
  #include "BLI_noise.hh"
  
  #include "BKE_texture.h"
-@@ -188,6 +192,33 @@ class GaborNoiseFunction : public mf::MultiFunction {
+@@ -188,6 +192,34 @@ class GaborNoiseFunction : public mf::MultiFunction {
      }
    }
  
@@ -9093,13 +9378,14 @@ index ea669776..cf630731 100644
 +        "const float frequency = max(0.001f, $2);\n");
 +    if (type_ == SHD_GABOR_TYPE_2D) {
 +      builder.add(
-+          "const float2 phasor = compute_2d_gabor_noise($0.xy * $1, frequency, isotropy, $4);\n"
++          "const float2 phasor = compute_2d_gabor_noise(\n"
++          "    fn_positive_zero($0.xy * $1), frequency, isotropy, $4);\n"
 +          "const float factor = 6.0f * compute_2d_gabor_standard_deviation();\n");
 +    }
 +    else {
 +      builder.add(
 +          "const float2 phasor = compute_3d_gabor_noise(\n"
-+          "    $0 * $1, frequency, isotropy, fn_normalize($4));\n"
++          "    fn_positive_zero($0 * $1), frequency, isotropy, fn_normalize($4));\n"
 +          "const float factor = 6.0f * compute_3d_gabor_standard_deviation();\n");
 +    }
 +    builder.add(
@@ -9309,7 +9595,7 @@ index 7e5557d0..55f372be 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc b/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
-index 68fe8d17..93d92263 100644
+index 68fe8d17..11b7c630 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
 @@ -2,9 +2,13 @@
@@ -9326,7 +9612,7 @@ index 68fe8d17..93d92263 100644
  #include "BKE_texture.h"
  
  #include "BLI_noise.hh"
-@@ -214,6 +218,12 @@ static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
+@@ -214,6 +218,61 @@ static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
  
  static mf::MultiFunction::ExecutionHints voronoi_execution_hints{50, false};
  
@@ -9336,10 +9622,59 @@ index 68fe8d17..93d92263 100644
 +  return std::array{100.0f, 500.0f, 2000.0f, 8000.0f}[dimensions - 1];
 +}
 +
++/** Declares the variable `params`. The function that is used by materials clamps the values. */
++static void add_voronoi_gpu_params(mf::gpu::CodeBuilder &builder,
++                                   const int feature,
++                                   const int metric,
++                                   const bool normalize,
++                                   const int scale,
++                                   const int detail,
++                                   const int roughness,
++                                   const int lacunarity,
++                                   const int randomness)
++{
++  builder.include("gpu_shader_material_fractal_voronoi.glsl");
++  builder.add(
++      fmt::format("VoronoiParams params;\n"
++                  "params.feature = {};\n"
++                  "params.metric = {};\n"
++                  "params.normalize = {};\n"
++                  "params.scale = ${};\n"
++                  /* The GPU must not be blocked by a value that is much too large. */
++                  "params.detail = min(${}, 128.0f);\n"
++                  "params.roughness = ${};\n"
++                  "params.lacunarity = ${};\n"
++                  "params.randomness = clamp(${}, 0.0f, 1.0f);\n",
++                  feature,
++                  metric,
++                  normalize,
++                  scale,
++                  detail,
++                  roughness,
++                  lacunarity,
++                  randomness));
++}
++
++static std::string get_voronoi_gpu_coordinates(const int dimensions,
++                                               const StringRef vector,
++                                               const StringRef w,
++                                               const int scale)
++{
++  switch (dimensions) {
++    case 1:
++      return fmt::format("fn_positive_zero({} * ${})", w, scale);
++    case 2:
++      return fmt::format("fn_positive_zero({}.xy * ${})", vector, scale);
++    case 3:
++      return fmt::format("fn_positive_zero({} * ${})", vector, scale);
++  }
++  return fmt::format("fn_positive_zero(float4({}, {}) * ${})", vector, w, scale);
++}
++
  class VoronoiMetricFunction : public mf::MultiFunction {
   private:
    int dimensions_;
-@@ -514,6 +524,56 @@ class VoronoiMetricFunction : public mf::MultiFunction {
+@@ -514,6 +573,66 @@ class VoronoiMetricFunction : public mf::MultiFunction {
      }
    }
  
@@ -9360,33 +9695,43 @@ index 68fe8d17..93d92263 100644
 +    const int randomness = param++;
 +    const int distance = param++;
 +    const int color = param++;
-+    const std::string r_position = mf::gpu::get_optional_param(
-+        dimensions_ != 1, param, "unused_position");
-+    const std::string r_w = mf::gpu::get_optional_param(
-+        ELEM(dimensions_, 1, 4), param, "unused_w");
++    const std::string r_position = mf::gpu::get_optional_param(dimensions_ != 1, param, "");
++    const std::string r_w = mf::gpu::get_optional_param(ELEM(dimensions_, 1, 4), param, "");
 +
-+    builder.include("gpu_shader_material_tex_voronoi.glsl");
-+    builder.add("float3 unused_position;\nfloat unused_w;\nfloat unused_radius;\n");
-+    builder.add(fmt::format("{}({}, {}, ${}, ${}, ${}, ${}, {}, {}, ${}, {}, {}, ${}, ${}, {}, {}, "
-+                            "unused_radius);\n",
-+                            gpu_shader_get_name(feature_, dimensions_),
-+                            vector,
-+                            w,
-+                            scale,
-+                            detail,
-+                            roughness,
-+                            lacunarity,
++    add_voronoi_gpu_params(
++        builder, feature_, metric_, normalize_, scale, detail, roughness, lacunarity, randomness);
++    builder.add(fmt::format("params.smoothness = clamp({} / 2.0f, 0.0f, 0.5f);\n"
++                            "params.exponent = {};\n"
++                            "const float max_offset = 0.5f + 0.5f * params.randomness;\n",
 +                            smoothness,
-+                            exponent,
-+                            randomness,
-+                            fmt::format("{}.0f", metric_),
-+                            normalize_ ? "1.0f" : "0.0f",
-+                            distance,
-+                            color,
-+                            r_position,
-+                            r_w));
-+    if (dimensions_ == 2) {
-+      builder.add(fmt::format("{}.z = 0.0f;\n", r_position));
++                            exponent));
++    if (dimensions_ == 1) {
++      builder.add("params.max_distance = max_offset;\n");
++    }
++    else {
++      builder.add(
++          fmt::format("params.max_distance = "
++                      "voronoi_distance(float{0}(0.0f), float{0}(max_offset), params);\n",
++                      dimensions_));
++    }
++    if (feature_ == SHD_VORONOI_F2) {
++      builder.add("params.max_distance *= 2.0f;\n");
++    }
++    builder.add(
++        fmt::format("const VoronoiOutput result = fractal_voronoi_x_fx(params, {});\n"
++                    "${} = result.Distance;\n"
++                    "${} = float4(result.Color, 1.0f);\n",
++                    get_voronoi_gpu_coordinates(dimensions_, vector, w, scale),
++                    distance,
++                    color));
++    if (dimensions_ != 1) {
++      builder.add(fmt::format("{} = {};\n",
++                              r_position,
++                              dimensions_ == 2 ? "float3(result.Position.xy, 0.0f)" :
++                                                 "result.Position.xyz"));
++    }
++    if (ELEM(dimensions_, 1, 4)) {
++      builder.add(fmt::format("{} = result.Position.w;\n", r_w));
 +    }
 +    const float cost_factor = feature_ == SHD_VORONOI_SMOOTH_F1 ? 10.0f : 1.0f;
 +    builder.set_cost(voronoi_gpu_cost(dimensions_) * cost_factor);
@@ -9396,7 +9741,7 @@ index 68fe8d17..93d92263 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -672,6 +732,38 @@ class VoronoiDistToEdgeFunction : public mf::MultiFunction {
+@@ -672,6 +791,38 @@ class VoronoiDistToEdgeFunction : public mf::MultiFunction {
      }
    }
  
@@ -9413,21 +9758,21 @@ index 68fe8d17..93d92263 100644
 +    const int randomness = param++;
 +    const int distance = param++;
 +
-+    builder.include("gpu_shader_material_tex_voronoi.glsl");
-+    builder.add(
-+        "float4 unused_color;\nfloat3 unused_position;\nfloat unused_w;\nfloat unused_radius;\n");
-+    builder.add(fmt::format("{}({}, {}, ${}, ${}, ${}, ${}, 0.0f, 0.0f, ${}, 0.0f, {}, ${}, "
-+                            "unused_color, unused_position, unused_w, unused_radius);\n",
-+                            gpu_shader_get_name(SHD_VORONOI_DISTANCE_TO_EDGE, dimensions_),
-+                            vector,
-+                            w,
-+                            scale,
-+                            detail,
-+                            roughness,
-+                            lacunarity,
-+                            randomness,
-+                            normalize_ ? "1.0f" : "0.0f",
-+                            distance));
++    add_voronoi_gpu_params(builder,
++                           SHD_VORONOI_DISTANCE_TO_EDGE,
++                           SHD_VORONOI_EUCLIDEAN,
++                           normalize_,
++                           scale,
++                           detail,
++                           roughness,
++                           lacunarity,
++                           randomness);
++    builder.add(fmt::format("params.smoothness = 0.0f;\n"
++                            "params.exponent = 0.0f;\n"
++                            "params.max_distance = 0.5f + 0.5f * params.randomness;\n"
++                            "${} = fractal_voronoi_distance_to_edge(params, {});\n",
++                            distance,
++                            get_voronoi_gpu_coordinates(dimensions_, vector, w, scale)));
 +    builder.set_cost(voronoi_gpu_cost(dimensions_) * 5.0f);
 +    return true;
 +  }
@@ -9435,7 +9780,7 @@ index 68fe8d17..93d92263 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -792,6 +884,31 @@ class VoronoiNSphereFunction : public mf::MultiFunction {
+@@ -792,6 +943,30 @@ class VoronoiNSphereFunction : public mf::MultiFunction {
      }
    }
  
@@ -9449,17 +9794,16 @@ index 68fe8d17..93d92263 100644
 +    const int randomness = param++;
 +    const int radius = param++;
 +
-+    builder.include("gpu_shader_material_tex_voronoi.glsl");
-+    builder.add("float unused_distance;\nfloat4 unused_color;\nfloat3 unused_position;\n"
-+                "float unused_w;\n");
-+    builder.add(fmt::format("{}({}, {}, ${}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, ${}, 0.0f, 0.0f, "
-+                            "unused_distance, unused_color, unused_position, unused_w, ${});\n",
-+                            gpu_shader_get_name(SHD_VORONOI_N_SPHERE_RADIUS, dimensions_),
-+                            vector,
-+                            w,
-+                            scale,
-+                            randomness,
-+                            radius));
++    builder.include("gpu_shader_material_voronoi.glsl");
++    builder.add(
++        fmt::format("VoronoiParams params;\n"
++                    "params.scale = ${};\n"
++                    "params.randomness = clamp(${}, 0.0f, 1.0f);\n"
++                    "${} = voronoi_n_sphere_radius(params, {});\n",
++                    scale,
++                    randomness,
++                    radius,
++                    get_voronoi_gpu_coordinates(dimensions_, vector, w, scale)));
 +    builder.set_cost(voronoi_gpu_cost(dimensions_) * 2.0f);
 +    return true;
 +  }

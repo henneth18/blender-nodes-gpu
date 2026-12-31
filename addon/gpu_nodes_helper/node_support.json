@@ -1,0 +1,1537 @@
+{
+"FunctionNodeAlignEulerToVector": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeAlignRotationToVector": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeAxesToRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeAxisAngleToRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeBitMath": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeBooleanMath": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeCombineColor": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeCombineMatrix": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeCombineTransform": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeCompare": {
+"device": "GPU",
+"note": "trừ so sánh object, ảnh, chữ"
+},
+"FunctionNodeEulerToRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeFindInString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeFloatToInt": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeFormatString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeHashValue": {
+"device": "GPU",
+"note": "trừ chữ"
+},
+"FunctionNodeInputBool": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputColor": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputInt": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputIntVector": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputMenu": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputRotation": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputSpecialCharacters": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputString": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeInputVector": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"FunctionNodeIntegerMath": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeInvertMatrix": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeInvertRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeMatchString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeMatrixDeterminant": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeMatrixMultiply": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeMatrixSVD": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeProjectPoint": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeQuaternionToRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRandomValue": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeReplaceString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeReverseString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeRotateEuler": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRotateRotation": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRotateVector": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRotationToAxisAngle": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRotationToEuler": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeRotationToQuaternion": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeSeparateColor": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeSeparateMatrix": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeSeparateTransform": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeSetStringCase": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeSliceString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeSplitString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeStringLength": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeStringToValue": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeTransformDirection": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeTransformPoint": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeTransposeMatrix": {
+"device": "GPU",
+"note": ""
+},
+"FunctionNodeTrimString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"FunctionNodeValueToString": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"GeometryNodeAccumulateField": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeAttributeDomainSize": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeAttributeStatistic": {
+"device": "CPU",
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeBake": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeBlurAttribute": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeBoneInfo": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeBoundBox": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeCameraInfo": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeCaptureAttribute": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeClosureToList": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeClusterByConnected": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeClusterByDistance": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeCollectionChildren": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeCollectionInfo": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeConvexHull": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeCornersOfEdge": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCornersOfFace": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCornersOfVertex": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCubeGridTopology": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeCurveArc": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurveEndpointSelection": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCurveHandleTypeSelection": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCurveLength": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeCurveOfPoint": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeCurvePrimitiveBezierSegment": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurvePrimitiveCircle": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurvePrimitiveLine": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurvePrimitiveQuadrilateral": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurveQuadraticBezier": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurveSetHandles": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeCurveSpiral": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurveSplineType": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeCurveStar": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeCurveToMesh": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeCurveToPoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeCurvesToGreasePencil": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeDeformCurvesOnSurface": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeDeleteGeometry": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeDistributePointsInGrid": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeDistributePointsInVolume": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeDistributePointsOnFaces": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeDualMesh": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeDuplicateElements": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeEdgePathsToCurves": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeEdgePathsToSelection": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeEdgesOfCorner": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeEdgesOfVertex": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeEdgesToFaceGroups": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeExtrudeMesh": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeFaceOfCorner": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeFieldAtIndex": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFieldAverage": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFieldMinAndMax": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFieldOnDomain": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFieldToGrid": {
+"device": "CPU",
+"fields": true,
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeFieldToList": {
+"device": "CPU",
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFieldVariance": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFillCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeFilletCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeFilterList": {
+"device": "CPU",
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeFlipFaces": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeForeachGeometryElementInput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeForeachGeometryElementOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeGeometryToInstance": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGetAttributeNames": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGetGeometryBundle": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGetGeometryComponent": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGetNamedGrid": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGizmoDial": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGizmoLinear": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGizmoTransform": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeGreasePencilToCurves": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeGridAdvect": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridClip": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridCurl": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridDilateAndErode": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridDivergence": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridGradient": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridInfo": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeGridLaplacian": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridMean": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridMedian": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridPrune": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridToMesh": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridToPoints": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGridVoxelize": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeGroup": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeImageInfo": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeImageTexture": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeImportCSV": {
+"device": "CPU",
+"note": "đọc file"
+},
+"GeometryNodeImportOBJ": {
+"device": "CPU",
+"note": "đọc file"
+},
+"GeometryNodeImportPLY": {
+"device": "CPU",
+"note": "đọc file"
+},
+"GeometryNodeImportSTL": {
+"device": "CPU",
+"note": "đọc file"
+},
+"GeometryNodeImportText": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"GeometryNodeImportVDB": {
+"device": "CPU",
+"note": "đọc file"
+},
+"GeometryNodeIndexOfNearest": {
+"device": "CPU",
+"fields": true,
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeIndexSwitch": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeInputActiveCamera": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeInputCollection": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"GeometryNodeInputCurveHandlePositions": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputCurveTilt": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputEdgeSmooth": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputFont": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"GeometryNodeInputID": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputImage": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"GeometryNodeInputIndex": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputInstanceBounds": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputInstanceReference": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputInstanceRotation": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputInstanceScale": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputMaterial": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"GeometryNodeInputMaterialIndex": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputMeshEdgeAngle": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputMeshEdgeNeighbors": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputMeshEdgeVertices": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputMeshFaceArea": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputMeshFaceIsPlanar": {
+"device": "CPU",
+"fields": true,
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputMeshFaceNeighbors": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputMeshIsland": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputMeshVertexNeighbors": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputNamedAttribute": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputNamedLayerSelection": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputNormal": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputObject": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"GeometryNodeInputPosition": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputRadius": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputSceneTime": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeInputShadeSmooth": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputShortestEdgePaths": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeInputSplineCyclic": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputSplineResolution": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInputTangent": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeInputVoxelIndex": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInstanceOnPoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeInstanceTransform": {
+"device": "NONE",
+"note": "đọc thuộc tính có sẵn"
+},
+"GeometryNodeInstancesToPoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeInterpolateCurves": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeIsViewport": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeJoinGeometry": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeListGetItem": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeListLength": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeMaterialSelection": {
+"device": "CPU",
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeMenuSwitch": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeMergeByDistance": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMergeLayers": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMergePoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMeshBevel": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMeshBoolean": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMeshCircle": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshCone": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshCube": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshCylinder": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshFaceSetBoundaries": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeMeshGrid": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshIcoSphere": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshLine": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeMeshToCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMeshToDensityGrid": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeMeshToPoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeMeshToSDFGrid": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeMeshToVolume": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeMeshUVSphere": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeObjectInfo": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeOffsetCornerInFace": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeOffsetPointInCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodePoints": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodePointsOfCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodePointsToCurves": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodePointsToSDFGrid": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodePointsToVertices": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodePointsToVolume": {
+"device": "CPU",
+"fields": true,
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeProximity": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeRaycast": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeRealizeInstances": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeRemoveAttribute": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeRenameAttribute": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeRepeatInput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeRepeatOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeReplaceMaterial": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeResampleCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeReverseCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeRotateInstances": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSDFGridBoolean": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridFillet": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridLaplacian": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridMean": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridMeanCurvature": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridMedian": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSDFGridOffset": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSampleCurve": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeSampleGrid": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSampleGridIndex": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeSampleIndex": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeSampleNearest": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeSampleNearestSurface": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeSampleSoundFrequencies": {
+"device": "CPU",
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeSampleUVSurface": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeScaleElements": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeScaleInstances": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSelfObject": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeSeparateComponents": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSeparateGeometry": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetCurveHandlePositions": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetCurveNormal": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetCurveRadius": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetCurveTilt": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetGeometryBundle": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSetGeometryName": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSetGreasePencilColor": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetGreasePencilDepth": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSetGreasePencilSoftness": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetGridBackground": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSetGridTransform": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeSetID": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetInstanceTransform": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetMaterial": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetMaterialIndex": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetMeshNormal": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetNURBSOrder": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetNURBSWeight": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetPointRadius": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetPosition": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetShadeSmooth": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetSplineCyclic": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSetSplineResolution": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSimulationInput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeSimulationOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeSortElements": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSortList": {
+"device": "CPU",
+"note": "gộp hoặc sắp xếp cả mảng"
+},
+"GeometryNodeSplineLength": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeSplineParameter": {
+"device": "CPU",
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeSplitEdges": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSplitToInstances": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeStoreNamedAttribute": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeStoreNamedGrid": {
+"device": "NONE",
+"note": "chỉ gắn hoặc lấy dữ liệu của khối hình"
+},
+"GeometryNodeStringJoin": {
+"device": "CPU",
+"note": "xử lý chữ"
+},
+"GeometryNodeStringToCurves": {
+"device": "CPU",
+"note": "tạo hình cơ bản"
+},
+"GeometryNodeSubdivideCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSubdivideMesh": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeSubdivisionSurface": {
+"device": "GPU",
+"note": "khi là node cuối của modifier cuối, lúc xem trong viewport"
+},
+"GeometryNodeSwitch": {
+"device": "GPU",
+"note": ""
+},
+"GeometryNodeTagFilter": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeTool3DCursor": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeToolActiveElement": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeToolFaceSet": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeToolMousePosition": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeToolSelection": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeToolSetFaceSet": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeToolSetSelection": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeTransferAttributes": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeTransform": {
+"device": "CPU",
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeTranslateInstances": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeTriangulate": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeTrimCurve": {
+"device": "CPU",
+"fields": true,
+"note": "tạo, sửa hoặc chép hình"
+},
+"GeometryNodeUVPackIslands": {
+"device": "CPU",
+"fields": true,
+"note": "trải UV và mô phỏng"
+},
+"GeometryNodeUVTangent": {
+"device": "CPU",
+"fields": true,
+"note": "đại lượng đo từ lưới và đường cong"
+},
+"GeometryNodeUVUnwrap": {
+"device": "CPU",
+"fields": true,
+"note": "trải UV và mô phỏng"
+},
+"GeometryNodeVertexOfCorner": {
+"device": "CPU",
+"fields": true,
+"note": "tra cứu quan hệ đỉnh, cạnh, mặt"
+},
+"GeometryNodeViewer": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeViewportTransform": {
+"device": "NONE",
+"note": "đọc thông tin của cảnh hoặc công cụ"
+},
+"GeometryNodeVolumeCube": {
+"device": "CPU",
+"fields": true,
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeVolumeToMesh": {
+"device": "CPU",
+"note": "lưới thể tích OpenVDB"
+},
+"GeometryNodeWarning": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"GeometryNodeXPBDSolver": {
+"device": "CPU",
+"note": "trải UV và mô phỏng"
+},
+"NodeClosureInput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeClosureOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeCombineBundle": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeEnableOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeEvaluateClosure": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeFrame": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeGetBundleItem": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeGetNestedBundlePaths": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeGroupInput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeGroupOutput": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeImplicitConversion": {
+"device": "GPU",
+"note": ""
+},
+"NodeJoinBundle": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeReroute": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeSeparateBundle": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"NodeStoreBundleItem": {
+"device": "NONE",
+"note": "tổ chức cây node"
+},
+"ShaderNodeBlackbody": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeClamp": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeCombineXYZ": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeFloatCurve": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeGamma": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeMapRange": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeMath": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeMix": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeMixRGB": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeRGBCurve": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeRadialTiling": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeSeparateXYZ": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexBrick": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexChecker": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexGabor": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexGradient": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexMagic": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexNoise": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexVoronoi": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexWave": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeTexWhiteNoise": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeValToRGB": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeValue": {
+"device": "NONE",
+"note": "giá trị nhập tay"
+},
+"ShaderNodeVectorCurve": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeVectorMath": {
+"device": "GPU",
+"note": ""
+},
+"ShaderNodeVectorRotate": {
+"device": "GPU",
+"note": ""
+}
+}

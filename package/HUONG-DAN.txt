@@ -1,0 +1,34 @@
+BLENDER 5.2.6 LTS, GEOMETRY NODES TRÊN GPU
+Dành cho Windows 10/11 64-bit và card NVIDIA RTX 3060 trở lên.
+
+
+1. MỞ BLENDER
+   Giải nén cả thư mục rồi chạy blender.exe, không cần cài đặt.
+   File chưa có chữ ký số nên Windows có thể chặn lần đầu: bấm "More info", rồi "Run anyway".
+   Thiết lập của bản này nằm trong thư mục "portable", tách riêng với Blender đang cài trên máy.
+
+2. BẬT GPU
+   Edit > Preferences > Add-ons, tìm "GPU Nodes Helper" và tích chọn.
+   Trong 3D Viewport bấm N, mở tab "GPU", bấm "Bật GPU toàn bộ".
+
+3. KIỂM TRA TRÊN MÁY CỦA BẠN (nên làm một lần)
+   Chạy KIEM-TRA-GPU.bat và chờ vài phút.
+   File này so kết quả GPU với CPU của từng node và đo tốc độ, rồi ghi vào ket-qua-kiem-tra.txt.
+   Dòng "RESULT OK" nghĩa là mọi kết quả đều khớp.
+
+4. CHỌN THIẾT BỊ
+   Edit > Preferences > Viewport > Geometry Nodes > Device
+     Automatic   đo cả hai rồi dùng bên nhanh hơn (mặc định)
+     GPU         luôn dùng GPU khi node hỗ trợ, kể cả khi CPU nhanh hơn
+     CPU         giống Blender gốc
+
+5. XEM NODE NÀO CHẠY GPU
+   Chọn object có Geometry Nodes, mở tab "GPU" > "Geometry Nodes".
+
+6. KHI CÓ LỖI
+   Nếu GPU không chạy được một phép tính, Blender tự dùng CPU nên kết quả vẫn đúng.
+   Xem lỗi ở Window > Toggle System Console.
+   Muốn tắt hẳn phần GPU: đặt Device thành CPU.
+
+Danh sách node và mã nguồn: https://github.com/henneth18/blender-nodes-gpu
+Blender là phần mềm tự do theo giấy phép GNU GPL. Đây không phải bản do Blender Foundation phát hành.
