@@ -52,6 +52,23 @@ function Invoke-Tool {
   }
 }
 
+function Get-File {
+  # Mạng có thể ngắt giữa chừng nên thử lại vài lần.
+  param([string]$Url, [string]$Path)
+  foreach ($attempt in 1..5) {
+    try {
+      Invoke-Tool curl.exe @('-L', '--fail', '--silent', '--show-error', '-o', $Path, $Url)
+      return
+    }
+    catch {
+      Remove-Item -Force $Path -ErrorAction SilentlyContinue
+      if ($attempt -eq 5) { throw }
+      Write-Host "$_, thử lại sau $($attempt * 10) giây"
+      Start-Sleep -Seconds ($attempt * 10)
+    }
+  }
+}
+
 function Get-Patches {
   Get-ChildItem -Path (Join-Path $Repo 'patches') -Filter '*.patch' -ErrorAction SilentlyContinue |
     Sort-Object Name
@@ -192,8 +209,7 @@ function Invoke-Build {
 
 function Invoke-Package {
   if (-not (Test-Path $Official)) {
-    Invoke-Tool curl.exe @('-L', '--fail', '--retry', '5', '-o', $Official,
-      "https://download.blender.org/release/Blender$Series/blender-$Version-windows-x64.zip")
+    Get-File "https://download.blender.org/release/Blender$Series/blender-$Version-windows-x64.zip" $Official
   }
   $out = $Package
   Remove-Item -Recurse -Force (Split-Path $out) -ErrorAction SilentlyContinue
@@ -253,8 +269,7 @@ function Invoke-Test {
   $mesa = Join-Path $Work 'mesa'
   New-Item -ItemType Directory -Force -Path $mesa | Out-Null
   $archive = Join-Path $mesa 'mesa.7z'
-  Invoke-Tool curl.exe @('-L', '--fail', '--retry', '5', '-o', $archive,
-    'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z')
+  Get-File 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z' $archive
   Invoke-Tool 7z @('x', '-y', "-o$mesa", $archive)
   Copy-Item (Join-Path $mesa 'x64\*.dll') $test
   $env:GALLIUM_DRIVER = 'llvmpipe'

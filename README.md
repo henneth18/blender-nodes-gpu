@@ -61,9 +61,24 @@ Dấu * là node mà các trường nối vào (Offset, Selection, Radius…) đ
 
 Thay đổi cấu trúc mesh (nhóm lớn nhất ở trên) khó đưa lên GPU vì kích thước kết quả chỉ biết sau khi tính, và mọi thứ phía sau trong Blender vẫn cần dữ liệu ở RAM.
 
+## Đã kiểm thử những gì
+
+| Bài thử | Kết quả |
+|---|---|
+| So GPU với CPU cho từng node tính theo điểm, 712 cách thiết lập | khớp, trừ các trường hợp nêu ở phần dưới |
+| Lấy mẫu từ hình khác (Raycast, Proximity, Sample…), 236 bài | khớp |
+| 120 node tạo hoặc sửa hình, trong đó 66 node có trường nối vào | khớp |
+| 32 node group có sẵn trong Blender (Scatter on Surface, Array, Hair Dynamics, Cloth Dynamics, bộ node tóc…) | khớp |
+| Chia nhỏ mesh so với `blender.exe` gốc, 90 trường hợp | khớp |
+| Bộ kiểm thử chính thức của Blender cho Geometry Nodes và modifier, 393 bài, ép mọi phép tính lên GPU | như Blender gốc |
+
+Trong bộ kiểm thử chính thức có hai bài không đạt, và cả hai cũng không đạt trên Blender gốc: `partial_selection` luôn không đạt, `ShrinkwrapTargetNormalProject2` lúc đạt lúc không.
+
+Các bài trên chạy trên Windows và Linux với trình điều khiển OpenGL và Vulkan phần mềm, vì máy của GitHub không có GPU. **Chưa có kết quả từ card NVIDIA thật.** Hãy chạy `KIEM-TRA-GPU.bat` để biết kết quả trên card của bạn.
+
 ## Độ chính xác
 
-Kết quả GPU giống CPU tới mức sai số làm tròn. Các bài thử trong `ci/tests` so CPU với GPU cho từng node với nhiều thiết lập khác nhau, và cho 32 node group có sẵn trong Blender (Scatter on Surface, Array, Curve to Tube, Hair Dynamics, Cloth Dynamics và bộ node tóc). Có vài trường hợp nên biết:
+Kết quả GPU giống CPU tới mức sai số làm tròn. Có vài trường hợp nên biết:
 
 - **Hash Value, White Noise** nhận giá trị vừa tính ra (không phải giá trị có sẵn) có thể cho số ngẫu nhiên khác giữa CPU và GPU, vì chỉ cần lệch một bit là ra số khác. Khi cần render trên nhiều máy hoặc render bằng dòng lệnh, đặt Device thành CPU để máy nào cũng ra cùng kết quả.
 - **Magic Texture** với Depth từ 8 và Distortion lớn khuếch đại sai số ở mỗi bước.
@@ -86,6 +101,6 @@ Trên Linux hoặc với source có sẵn: `git apply patches/0001-geometry-node
 | `patches` | Bản vá cho source Blender 5.2.6 |
 | `addon` | Add-on GPU Nodes Helper, dùng được cả với Blender gốc từ 4.5 (không có phần tính node) |
 | `package` | File đi kèm bản đóng gói |
-| `ci` | Kiểm thử và script cho GitHub Actions |
+| `ci` | Kiểm thử và script cho GitHub Actions. Log của lần build gần nhất nằm ở nhánh `ci-logs` |
 
 Mã nguồn theo giấy phép GPL, như Blender.

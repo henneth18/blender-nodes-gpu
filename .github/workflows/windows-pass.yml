@@ -22,12 +22,22 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 355
     outputs:
-      state: ${{ steps.compile.outputs.state }}
+      state: ${{ steps.state.outputs.state }}
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+
+      # Bản vá không đổi thì dùng lại blender.exe của lần build trước, không phải biên dịch một giờ nữa.
+      - name: Look for an earlier build of the same patch
+        id: reuse
+        run: |
+          $hash = (Get-FileHash patches/0001-geometry-nodes-gpu.patch -Algorithm SHA256).Hash
+          $run, $known = (Get-Content ci/reuse.txt -Raw).Trim() -split '\s+'
+          if ($known -ne $hash) { $run = '' }
+          "patch $hash, earlier run: $run"
+          "run=$run" >> $env:GITHUB_OUTPUT
 
       - name: Machine info
         run: |
@@ -54,39 +64,56 @@ jobs:
         env:
           LOG_TOKEN: ${{ github.token }}
 
+      - name: Download blender.exe
+        if: steps.reuse.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: blender-exe
+          run-id: ${{ steps.reuse.outputs.run }}
+          github-token: ${{ github.token }}
+          path: C:\w\build\bin
+
       - name: Configure
+        if: steps.reuse.outputs.run == ''
         run: ./ci/run-logged.ps1 -Name configure -Minutes 20 -Arguments @('-Stage', 'configure', '-Work', $env:WORK, '-Sccache')
         env:
           LOG_TOKEN: ${{ github.token }}
 
       - name: Compile
         id: compile
+        if: steps.reuse.outputs.run == ''
         run: ./ci/run-logged.ps1 -Name compile -Minutes 255 -AllowTimeout -Arguments @('-Stage', 'build', '-Work', $env:WORK)
         env:
           LOG_TOKEN: ${{ github.token }}
 
       - name: Stop sccache
-        if: always()
+        if: always() && steps.reuse.outputs.run == ''
         run: |
           sccache --show-stats
           sccache --stop-server
           exit 0
 
       - name: Save compile cache
-        if: always()
+        if: always() && steps.reuse.outputs.run == ''
         uses: actions/cache/save@v4
         with:
           path: C:\sccache
           key: sccache-5.2.6-${{ github.run_id }}-${{ inputs.pass }}
 
+      - name: Check state
+        id: state
+        run: |
+          $state = if ('${{ steps.reuse.outputs.run }}') { 'done' } else { '${{ steps.compile.outputs.state }}' }
+          "state=$state" >> $env:GITHUB_OUTPUT
+
       - name: Package
-        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        if: steps.state.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
         run: ./ci/run-logged.ps1 -Name package -Minutes 45 -Arguments @('-Stage', 'package', '-Work', $env:WORK, '-NoZip')
         env:
           LOG_TOKEN: ${{ github.token }}
 
       - name: Upload Blender
-        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        if: steps.state.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
         uses: actions/upload-artifact@v4
         with:
           name: blender-5.2.6-gpu-nodes-windows-x64
@@ -101,7 +128,7 @@ jobs:
           path: C:\w\build\bin\blender.exe
 
       - name: Test
-        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        if: steps.state.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
         run: ./ci/run-logged.ps1 -Name test -Minutes 40 -Arguments @('-Stage', 'test', '-Work', $env:WORK)
         env:
           LOG_TOKEN: ${{ github.token }}

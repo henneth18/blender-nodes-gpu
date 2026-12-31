@@ -1257,7 +1257,7 @@
 },
 "GeometryNodeSubdivideMesh": {
 "device": "CPU",
-"note": "tạo, sửa hoặc chép hình"
+"note": "chỉ tính lại khi mesh đầu vào thay đổi"
 },
 "GeometryNodeSubdivisionSurface": {
 "device": "GPU",
