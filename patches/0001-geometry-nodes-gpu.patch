@@ -1072,10 +1072,10 @@ index ae109e86..1491a9a2 100644
    if (subdiv_mesh != mesh) {
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..02f82f33
+index 00000000..571ae082
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1529 @@
+@@ -0,0 +1,1533 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1680,6 +1680,10 @@ index 00000000..02f82f33
 +      case USER_GEOMETRY_NODES_DEVICE_AUTO:
 +        return size >= auto_min_size && failures_num_ < max_failures;
 +      case USER_GEOMETRY_NODES_DEVICE_GPU:
++        if (G.debug_value == 5206) {
++          /* Allows testing the shaders with files that only contain a few elements. */
++          return size > 0 && failures_num_ < max_failures;
++        }
 +        return size >= local_size && failures_num_ < max_failures;
 +    }
 +    return false;
