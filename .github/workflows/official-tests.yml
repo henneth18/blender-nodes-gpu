@@ -38,7 +38,7 @@ jobs:
       - name: Download test files
         run: |
           $env:GIT_LFS_SKIP_SMUDGE = '1'
-          git clone -q --depth 1 --branch v5.2.6 --filter=blob:none --sparse https://github.com/blender/blender.git C:\w\blender
+          git clone -q --depth 1 --branch v5.2.6 --sparse https://github.com/blender/blender.git C:\w\blender
           git -C C:\w\blender sparse-checkout set tests/python tests/files/modeling
           git -C C:\w\blender lfs install --local
           git -C C:\w\blender config lfs.url https://projects.blender.org/blender/blender.git/info/lfs
