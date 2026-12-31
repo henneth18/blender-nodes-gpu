@@ -1,0 +1,10 @@
+
+> C:\logs\test.txt:26:00:03.250  cycles           | WARNING CUEW initialization failed: Error opening the library
+  C:\logs\test.txt:27:Blender 5.2.6 LTS | OPENGL | llvmpipe (LLVM 23.1.8, 256 bits)
+  C:\logs\test.txt:28:scripts: C:\w\test\portable\scripts
+  C:\logs\test.txt:29:Info: Mọi thiết lập đã dùng GPU từ trước
+  C:\logs\test.txt:30:Cycles: (None, [])
+  C:\logs\test.txt:31:node: {'GPU': 74, 'CPU': 191, 'NONE': 95}
+  C:\logs\test.txt:32:cây node chậm: [('Cube.001', 0.25)]
+
+

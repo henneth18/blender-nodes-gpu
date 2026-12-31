@@ -1,0 +1,5 @@
+CMake Warning at CMakeLists.txt:2364 (message):
+  -fmacro-prefix-map flag is NOT supported by C/C++ compiler.  Disabling
+  WITH_COMPILER_SHORT_FILE_MACRO.
+
+

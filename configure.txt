@@ -1,0 +1,293 @@
+> cmake -S C:\w\blender -B C:\w\build -G Ninja -C C:\w\blender\build_files\cmake\config\blender_release.cmake -DCMAKE_BUILD_TYPE=Release -DWITH_WINDOWS_RELEASE_PDB=OFF -DPDB_INFO_OVERRIDE_LINKER_FLAGS=/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO -DWITH_GTESTS=OFF -DWITH_CYCLES_CUDA_BINARIES=OFF -DOPTIX_ROOT_DIR=C:/w/optix -DWITH_CYCLES_DEVICE_HIP=OFF -DWITH_CYCLES_DEVICE_HIPRT=OFF -DWITH_CYCLES_HIP_BINARIES=OFF -DWITH_CYCLES_DEVICE_ONEAPI=OFF -DWITH_CYCLES_ONEAPI_BINARIES=OFF -DWITH_WINDOWS_SCCACHE=ON
+loading initial cache file C:\w\blender\build_files\cmake\config\blender_release.cmake
+-- The C compiler identification is Clang 20.1.8 with MSVC-like command-line
+-- The CXX compiler identification is Clang 20.1.8 with MSVC-like command-line
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/LLVM/bin/clang-cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/LLVM/bin/clang-cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Looking for malloc_stats
+-- Looking for malloc_stats - not found
+-- Found Git: C:/Program Files/Git/bin/git.exe (found version "2.56.1.windows.2")
+-- Clang version 20.1.8 detected, masquerading as MSVC 1944
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Found Threads: TRUE
+-- Found required Ceres dependency: absl version 20250814 in C:/w/blender/lib/windows_x64/abseil/lib/cmake/absl
+-- Found required Ceres dependency: Eigen version 5.0.1 in C:/w/blender/lib/windows_x64/eigen/share/eigen3/cmake
+-- Found Ceres version: 2.3.0 installed in: C:/w/blender/lib/windows_x64/ceres with components: [EigenSparse, SparseLinearAlgebraLibrary, SchurSpecializations]
+-- Found OpenColorIO: C:/w/blender/lib/windows_x64/opencolorio/lib/cmake/OpenColorIO/OpenColorIOConfig.cmake (found version "2.5.0")
+-- Performing Test SUPPORTS_NEON_BUILD
+-- Performing Test SUPPORTS_NEON_BUILD - Failed
+-- Using NINJA_POOL_JOBS:
+--   NINJA_MAX_NUM_PARALLEL_LINK_JOBS: max concurrent linking jobs (computed): 1
+--   NINJA_MAX_NUM_PARALLEL_COMPILE_HEAVY_JOBS: max concurrent heavy compile jobs (computed): 3
+--   NINJA_MAX_NUM_PARALLEL_COMPILE_JOBS: max concurrent regular compile jobs (computed): 3
+-- Performing Test C_WARN_ALL
+-- Performing Test C_WARN_ALL - Success
+-- Performing Test C_WARN_ERROR_IMPLICIT_FUNCTION_DECLARATION
+-- Performing Test C_WARN_ERROR_IMPLICIT_FUNCTION_DECLARATION - Success
+-- Performing Test C_WARN_ERROR_RETURN_TYPE
+-- Performing Test C_WARN_ERROR_RETURN_TYPE - Success
+-- Performing Test C_WARN_NO_AUTOLOGICAL_COMPARE
+-- Performing Test C_WARN_NO_AUTOLOGICAL_COMPARE - Success
+-- Performing Test C_WARN_NO_UNKNOWN_PRAGMAS
+-- Performing Test C_WARN_NO_UNKNOWN_PRAGMAS - Success
+-- Performing Test C_WARN_NO_CHAR_SUBSCRIPTS
+-- Performing Test C_WARN_NO_CHAR_SUBSCRIPTS - Success
+-- Performing Test C_WARN_STRICT_PROTOTYPES
+-- Performing Test C_WARN_STRICT_PROTOTYPES - Success
+-- Performing Test C_WARN_MISSING_PROTOTYPES
+-- Performing Test C_WARN_MISSING_PROTOTYPES - Success
+-- Performing Test C_WARN_UNUSED_PARAMETER
+-- Performing Test C_WARN_UNUSED_PARAMETER - Success
+-- Performing Test C_WARN_UNDEF
+-- Performing Test C_WARN_UNDEF - Success
+-- Performing Test C_WARN_UNDEF_PREFIX
+-- Performing Test C_WARN_UNDEF_PREFIX - Success
+-- Performing Test C_WARN_ERROR_UNGUARDED_AVAILABILITY_NEW
+-- Performing Test C_WARN_ERROR_UNGUARDED_AVAILABILITY_NEW - Success
+-- Performing Test CXX_WARN_ALL
+-- Performing Test CXX_WARN_ALL - Success
+-- Performing Test CXX_WARN_NO_AUTOLOGICAL_COMPARE
+-- Performing Test CXX_WARN_NO_AUTOLOGICAL_COMPARE - Success
+-- Performing Test CXX_WARN_NO_UNKNOWN_PRAGMAS
+-- Performing Test CXX_WARN_NO_UNKNOWN_PRAGMAS - Success
+-- Performing Test CXX_WARN_NO_CHAR_SUBSCRIPTS
+-- Performing Test CXX_WARN_NO_CHAR_SUBSCRIPTS - Success
+-- Performing Test CXX_WARN_NO_OVERLOADED_VIRTUAL
+-- Performing Test CXX_WARN_NO_OVERLOADED_VIRTUAL - Success
+-- Performing Test CXX_WARN_NO_SIGN_COMPARE
+-- Performing Test CXX_WARN_NO_SIGN_COMPARE - Success
+-- Performing Test CXX_WARN_NO_INVALID_OFFSETOF
+-- Performing Test CXX_WARN_NO_INVALID_OFFSETOF - Success
+-- Performing Test CXX_WARN_NO_SUGGEST_OVERRIDE
+-- Performing Test CXX_WARN_NO_SUGGEST_OVERRIDE - Success
+-- Performing Test CXX_WARN_UNDEF
+-- Performing Test CXX_WARN_UNDEF - Success
+-- Performing Test CXX_WARN_UNDEF_PREFIX
+-- Performing Test CXX_WARN_UNDEF_PREFIX - Success
+-- Performing Test CXX_WARN_UNUSED_PARAMETER
+-- Performing Test CXX_WARN_UNUSED_PARAMETER - Success
+-- Performing Test CXX_WARN_MISMATCHED_TAGS
+-- Performing Test CXX_WARN_MISMATCHED_TAGS - Success
+-- Performing Test CXX_WARN_ERROR_UNGUARDED_AVAILABILITY_NEW
+-- Performing Test CXX_WARN_ERROR_UNGUARDED_AVAILABILITY_NEW - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_PARAMETER
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_PARAMETER - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_VARIABLE
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_VARIABLE - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_MACROS
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_MACROS - Success
+-- Performing Test C_AND_CXX_WARN_NO_MISLEADING_INDENTATION
+-- Performing Test C_AND_CXX_WARN_NO_MISLEADING_INDENTATION - Success
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_VARIABLE_DECLARATIONS
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_VARIABLE_DECLARATIONS - Success
+-- Performing Test C_AND_CXX_WARN_NO_INCOMPAT_PTR_DISCARD_QUAL
+-- Performing Test C_AND_CXX_WARN_NO_INCOMPAT_PTR_DISCARD_QUAL - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_FUNCTION
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_FUNCTION - Success
+-- Performing Test C_AND_CXX_WARN_NO_INT_TO_VOID_POINTER_CAST
+-- Performing Test C_AND_CXX_WARN_NO_INT_TO_VOID_POINTER_CAST - Success
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_PROTOTYPES
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_PROTOTYPES - Success
+-- Performing Test C_AND_CXX_WARN_NO_DUPLICATE_ENUM
+-- Performing Test C_AND_CXX_WARN_NO_DUPLICATE_ENUM - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNDEF
+-- Performing Test C_AND_CXX_WARN_NO_UNDEF - Success
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_NORETURN
+-- Performing Test C_AND_CXX_WARN_NO_MISSING_NORETURN - Success
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_BUT_SET_VARIABLE
+-- Performing Test C_AND_CXX_WARN_NO_UNUSED_BUT_SET_VARIABLE - Success
+-- Performing Test C_AND_CXX_WARN_NO_DEPRECATED_DECLARATIONS
+-- Performing Test C_AND_CXX_WARN_NO_DEPRECATED_DECLARATIONS - Success
+-- Performing Test C_AND_CXX_WARN_NO_STRICT_PROTOTYPES
+-- Performing Test C_AND_CXX_WARN_NO_STRICT_PROTOTYPES - Success
+-- Performing Test C_AND_CXX_WARN_NO_BITWISE_INSTEAD_OF_LOGICAL
+-- Performing Test C_AND_CXX_WARN_NO_BITWISE_INSTEAD_OF_LOGICAL - Success
+-- Performing Test C_AND_CXX_WARN_NO_IMPLICIT_CONST_INT_FLOAT_CONVERSION
+-- Performing Test C_AND_CXX_WARN_NO_IMPLICIT_CONST_INT_FLOAT_CONVERSION - Success
+-- Performing Test C_AND_CXX_WARN_NO_SINGLE_BIT_BITFIELD_CONSTANT_CONVERSION
+-- Performing Test C_AND_CXX_WARN_NO_SINGLE_BIT_BITFIELD_CONSTANT_CONVERSION - Success
+-- Performing Test CXX_WARN_NO_NONTRIVIAL_MEMCALL
+-- Performing Test CXX_WARN_NO_NONTRIVIAL_MEMCALL - Success
+-- Performing Test CXX_WARN_NO_UNUSED_PARAMETER
+-- Performing Test CXX_WARN_NO_UNUSED_PARAMETER - Success
+-- Performing Test CXX_WARN_NO_UNUSED_PRIVATE_FIELD
+-- Performing Test CXX_WARN_NO_UNUSED_PRIVATE_FIELD - Success
+-- Performing Test CXX_WARN_NO_CXX11_NARROWING
+-- Performing Test CXX_WARN_NO_CXX11_NARROWING - Success
+-- Performing Test CXX_WARN_NO_NON_VIRTUAL_DTOR
+-- Performing Test CXX_WARN_NO_NON_VIRTUAL_DTOR - Success
+-- Performing Test CXX_WARN_NO_UNUSED_MACROS
+-- Performing Test CXX_WARN_NO_UNUSED_MACROS - Success
+-- Performing Test CXX_WARN_NO_UNUSED_VARIABLE
+-- Performing Test CXX_WARN_NO_UNUSED_VARIABLE - Success
+-- Performing Test CXX_WARN_NO_REORDER
+-- Performing Test CXX_WARN_NO_REORDER - Success
+-- Performing Test CXX_WARN_NO_COMMENT
+-- Performing Test CXX_WARN_NO_COMMENT - Success
+-- Performing Test CXX_WARN_NO_UNUSED_TYPEDEFS
+-- Performing Test CXX_WARN_NO_UNUSED_TYPEDEFS - Success
+-- Performing Test CXX_WARN_NO_UNDEFINED_VAR_TEMPLATE
+-- Performing Test CXX_WARN_NO_UNDEFINED_VAR_TEMPLATE - Success
+-- Performing Test CXX_WARN_NO_INSTANTIATION_AFTER_SPECIALIZATION
+-- Performing Test CXX_WARN_NO_INSTANTIATION_AFTER_SPECIALIZATION - Success
+-- Performing Test CXX_WARN_NO_MISLEADING_INDENTATION
+-- Performing Test CXX_WARN_NO_MISLEADING_INDENTATION - Success
+-- Performing Test CXX_WARN_NO_BITWISE_INSTEAD_OF_LOGICAL
+-- Performing Test CXX_WARN_NO_BITWISE_INSTEAD_OF_LOGICAL - Success
+-- Performing Test CXX_WARN_NO_IMPLICIT_CONST_INT_FLOAT_CONVERSION
+-- Performing Test CXX_WARN_NO_IMPLICIT_CONST_INT_FLOAT_CONVERSION - Success
+-- Performing Test CXX_WARN_NO_UNDEF
+-- Performing Test CXX_WARN_NO_UNDEF - Success
+-- Performing Test CXX_WARN_NO_UNDEF_PREFIX
+-- Performing Test CXX_WARN_NO_UNDEF_PREFIX - Success
+-- Performing Test CXX_WARN_NO_INCONSISTENT_MISSING_OVERRIDE
+-- Performing Test CXX_WARN_NO_INCONSISTENT_MISSING_OVERRIDE - Success
+-- Performing Test C_MACRO_PREFIX_MAP
+-- Performing Test C_MACRO_PREFIX_MAP - Failed
+-- Unsupported CFLAG: -fmacro-prefix-map=foo=bar
+-- Performing Test CXX_MACRO_PREFIX_MAP
+-- Performing Test CXX_MACRO_PREFIX_MAP - Failed
+-- Unsupported CXXFLAG: -fmacro-prefix-map=foo=bar
+-- Found SYCL: C:/w/blender/lib/windows_x64/dpcpp/lib/sycl8.lib (found version "8.0.0")
+-- Found LevelZero: C:/w/blender/lib/windows_x64/level-zero/lib/ze_loader.lib
+-- Performing Test CXX_HAS_SSE42
+-- Performing Test CXX_HAS_SSE42 - Success
+-- Performing Test CXX_HAS_AVX2
+-- Performing Test CXX_HAS_AVX2 - Success
+-- Performing Test CXX_HAS_F16C
+-- Performing Test CXX_HAS_F16C - Success
+-- Found OptiX: C:/w/optix/include (found suitable version "8.0.0", minimum required is "8.0.0")
+-- Performing Test _has_no_error_unused_macros
+-- Performing Test _has_no_error_unused_macros - Success
+-- Performing Test _has_cxxflag_float_conversion
+-- Performing Test _has_cxxflag_float_conversion - Success
+-- Performing Test _has_cxxflag_double_promotion
+-- Performing Test _has_cxxflag_double_promotion - Success
+-- Finding Python Module File: certifi/cacert.pem
+-- Tests: Using Python executable: C:/w/blender/lib/windows_x64/python/313/bin/python$<$<CONFIG:Debug>:_d>.exe
+-- C Compiler:   "Clang"
+-- C++ Compiler: "Clang"
+-- 
+Blender Configuration
+=====================
+
+  Build Options:
+  - WITH_ALEMBIC                        ON
+  - WITH_BULLET                         ON
+  - WITH_CLANG                          OFF
+  - WITH_CYCLES                         ON
+  - WITH_FFTW3                          ON
+  - WITH_FREESTYLE                      ON
+  - WITH_GMP                            ON
+  - WITH_HARU                           ON
+  - WITH_IK_ITASC                       ON
+  - WITH_IK_SOLVER                      ON
+  - WITH_INPUT_NDOF                     ON
+  - WITH_INPUT_IME                      ON
+  - WITH_INTERNATIONAL                  ON
+  - WITH_MANIFOLD                       ON
+  - WITH_OPENIMAGEDENOISE               ON
+  - WITH_OPENSUBDIV                     ON
+  - WITH_OPENVDB                        ON
+  - WITH_POTRACE                        ON
+  - WITH_PUGIXML                        ON
+  - WITH_QUADRIFLOW                     ON
+  - WITH_TBB                            ON
+  - WITH_USD                            ON
+  - WITH_MATERIALX                      ON
+  - WITH_XR_OPENXR                      ON
+
+  Compiler Options:
+  - WITH_BUILDINFO                      ON
+  - WITH_OPTIMIZED_BUILD_TOOLS          ON
+
+  System Options:
+  - WITH_INSTALL_PORTABLE               
+  - WITH_TBB_MALLOC_PROXY               ON
+  - WITH_MEM_VALGRIND                   OFF
+
+  GHOST Options:
+  - WITH_GHOST_DEBUG                    OFF
+  - WITH_GHOST_SDL                      OFF
+
+  Profiling Options:
+  - WITH_TRACY                          OFF
+
+  Image Formats:
+  - WITH_IMAGE_CINEON                   ON
+  - WITH_IMAGE_OPENJPEG                 ON
+
+  Audio:
+  - WITH_AUDASPACE                      ON
+  - WITH_RUBBERBAND                     ON
+  - WITH_CODEC_FFMPEG                   ON
+  - WITH_CODEC_SNDFILE                  ON
+  - WITH_COREAUDIO                      OFF
+  - WITH_JACK                           OFF
+  - WITH_JACK_DYNLOAD                   
+  - WITH_OPENAL                         ON
+  - WITH_PULSEAUDIO                     OFF
+  - WITH_PULSEAUDIO_DYNLOAD             
+  - WITH_SDL_AUDIO                      OFF
+  - WITH_WASAPI                         ON
+
+  Python:
+  - WITH_PYTHON_INSTALL                 ON
+  - WITH_PYTHON_INSTALL_NUMPY           ON
+  - WITH_PYTHON_INSTALL_ZSTANDARD       ON
+  - WITH_PYTHON_MODULE                  OFF
+  - WITH_PYTHON_SAFETY                  OFF
+
+  Modifiers:
+  - WITH_MOD_FLUID                      ON
+  - WITH_MOD_OCEANSIM                   ON
+  - WITH_MOD_REMESH                     ON
+
+  Rendering:
+  - WITH_HYDRA                          ON
+
+  Rendering (Cycles):
+  - WITH_CYCLES_OSL                     ON
+  - WITH_CYCLES_EMBREE                  ON
+  - WITH_CYCLES_PATH_GUIDING            ON
+  - WITH_CYCLES_DEVICE_OPTIX            ON
+  - WITH_CYCLES_DEVICE_CUDA             ON
+  - WITH_CYCLES_CUDA_BINARIES           OFF
+  - WITH_CYCLES_DEVICE_ONEAPI           OFF
+  - WITH_CYCLES_ONEAPI_BINARIES         OFF
+  - WITH_CYCLES_DEVICE_HIP              OFF
+  - WITH_CYCLES_HIP_BINARIES            OFF
+  - WITH_CYCLES_DEVICE_HIPRT            OFF
+
+  Tests:
+  - WITH_GTESTS                         OFF
+  - CYCLES_TEST_DEVICES                 CPU
+  - WITH_CYCLES_TEST_OSL                OFF
+  - WITH_GPU_RENDER_TESTS               OFF
+  - WITH_GPU_BACKEND_TESTS              OFF
+  - WITH_GPU_DRAW_TESTS                 OFF
+  - WITH_GPU_COMPOSITOR_TESTS           OFF
+  - WITH_GPU_MESH_PAINT_TESTS           OFF
+  - WITH_UI_TESTS                       OFF
+  - WITH_UI_TESTS_HEADLESS              OFF
+  - WITH_UI_TESTS_VULKAN                ON
+  - WITH_GPU_RENDER_TESTS_VULKAN        OFF
+  - WITH_LINUX_OFFICIAL_RELEASE_TESTS   OFF
+
+  
+-- Configuring done (38.1s)
+-- Generating done (4.8s)
+-- Build files have been written to: C:/w/build

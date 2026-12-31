@@ -1,0 +1,18 @@
+> git clone --depth 1 --branch v5.2.6 https://github.com/blender/blender.git C:\w\blender
+> git -C C:\w\blender lfs install --local
+Updated Git hooks.
+Git LFS initialized.
+> git -C C:\w\blender config lfs.url https://projects.blender.org/blender/blender.git/info/lfs
+> git -C C:\w\blender lfs pull --include release/**,assets/**,scripts/**
+> git -C C:\w\blender -c submodule.lib/windows_x64.update=checkout submodule update --init --depth 1 lib/windows_x64
+Submodule path 'lib/windows_x64': checked out '578ab7d2b549385552fa4c9145dfed2b7d30bdae'
+> git -C C:\w\blender\lib\windows_x64 lfs install --local
+Updated Git hooks.
+Git LFS initialized.
+> git -C C:\w\blender\lib\windows_x64 lfs pull --exclude *_d.lib,*_d.dll,*_d.pdb,*_debug.lib,*_debug.dll,*.pdb
+> git clone --depth 1 --branch v8.0.0 https://github.com/NVIDIA/optix-dev.git C:\w\optix
+> git -C C:\w\blender checkout -f v5.2.6 -- source intern extern scripts/startup scripts/modules
+> git -C C:\w\blender clean -fdq source intern extern
+> git -C C:\w\blender apply --whitespace=nowarn D:\a\blender-nodes-gpu\blender-nodes-gpu\patches\0001-geometry-nodes-gpu.patch
+> git -C C:\w\blender lfs checkout
+Checking out LFS objects: 100% (6821/6821), 820 MB | 25 MB/s, done.
