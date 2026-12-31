@@ -64,8 +64,11 @@ jobs:
         env:
           LOG_TOKEN: ${{ github.token }}
 
+      # Artifact tự xóa sau 90 ngày. Không tải được nữa thì biên dịch lại.
       - name: Download blender.exe
+        id: download
         if: steps.reuse.outputs.run != ''
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: blender-exe
@@ -73,28 +76,34 @@ jobs:
           github-token: ${{ github.token }}
           path: C:\w\build\bin
 
+      - name: Decide whether to compile
+        id: plan
+        run: |
+          $found = '${{ steps.download.outcome }}' -eq 'success' -and (Test-Path C:\w\build\bin\blender.exe)
+          "compile=$(if ($found) { 'no' } else { 'yes' })" | Tee-Object -Append $env:GITHUB_OUTPUT
+
       - name: Configure
-        if: steps.reuse.outputs.run == ''
+        if: steps.plan.outputs.compile == 'yes'
         run: ./ci/run-logged.ps1 -Name configure -Minutes 20 -Arguments @('-Stage', 'configure', '-Work', $env:WORK, '-Sccache')
         env:
           LOG_TOKEN: ${{ github.token }}
 
       - name: Compile
         id: compile
-        if: steps.reuse.outputs.run == ''
+        if: steps.plan.outputs.compile == 'yes'
         run: ./ci/run-logged.ps1 -Name compile -Minutes 255 -AllowTimeout -Arguments @('-Stage', 'build', '-Work', $env:WORK)
         env:
           LOG_TOKEN: ${{ github.token }}
 
       - name: Stop sccache
-        if: always() && steps.reuse.outputs.run == ''
+        if: always() && steps.plan.outputs.compile == 'yes'
         run: |
           sccache --show-stats
           sccache --stop-server
           exit 0
 
       - name: Save compile cache
-        if: always() && steps.reuse.outputs.run == ''
+        if: always() && steps.plan.outputs.compile == 'yes'
         uses: actions/cache/save@v4
         with:
           path: C:\sccache
@@ -103,7 +112,7 @@ jobs:
       - name: Check state
         id: state
         run: |
-          $state = if ('${{ steps.reuse.outputs.run }}') { 'done' } else { '${{ steps.compile.outputs.state }}' }
+          $state = if ('${{ steps.plan.outputs.compile }}' -eq 'no') { 'done' } else { '${{ steps.compile.outputs.state }}' }
           "state=$state" >> $env:GITHUB_OUTPUT
 
       - name: Package

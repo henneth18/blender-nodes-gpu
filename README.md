@@ -101,6 +101,6 @@ Trên Linux hoặc với source có sẵn: `git apply patches/0001-geometry-node
 | `patches` | Bản vá cho source Blender 5.2.6 |
 | `addon` | Add-on GPU Nodes Helper, dùng được cả với Blender gốc từ 4.5 (không có phần tính node) |
 | `package` | File đi kèm bản đóng gói |
-| `ci` | Kiểm thử và script cho GitHub Actions. Log của lần build gần nhất nằm ở nhánh `ci-logs` |
+| `ci` | Kiểm thử và script cho GitHub Actions. Log của lần build gần nhất nằm ở nhánh `ci-logs`. Hai nhánh `tests` và `ci-logs-tests` là bài thử trên Windows, xóa được |
 
 Mã nguồn theo giấy phép GPL, như Blender.
