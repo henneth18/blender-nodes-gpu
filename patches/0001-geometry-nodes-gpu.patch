@@ -776,7 +776,7 @@ index 00000000..7ae613eb
 +
 +}  // namespace blender::bke
 diff --git a/source/blender/blenkernel/intern/geometry_fields.cc b/source/blender/blenkernel/intern/geometry_fields.cc
-index 5a920d9d..9ee4b61e 100644
+index 5a920d9d..9a56a2f4 100644
 --- a/source/blender/blenkernel/intern/geometry_fields.cc
 +++ b/source/blender/blenkernel/intern/geometry_fields.cc
 @@ -17,6 +17,8 @@
@@ -788,7 +788,7 @@ index 5a920d9d..9ee4b61e 100644
  #include <fmt/format.h>
  
  namespace blender {
-@@ -737,6 +739,26 @@ void SampleIndexFunction::call(const IndexMask &mask,
+@@ -737,6 +739,27 @@ void SampleIndexFunction::call(const IndexMask &mask,
    dst.type().value_initialize_indices(dst.data(), valid_mask.complement(mask, memory));
  }
  
@@ -801,13 +801,14 @@ index 5a920d9d..9ee4b61e 100644
 +  }
 +  BUFFER_FOR_CPP_TYPE_VALUE(type, invalid_value);
 +  type.value_initialize(invalid_value);
-+  builder.add(fmt::format("$1 = {};\n"
-+                          "if ($0 >= 0 && $0 < {}) {{\n"
-+                          "  $1 = {};\n"
-+                          "}}\n",
-+                          builder.constant(*type_info, invalid_value),
-+                          builder.constant(int(src_data_->size())),
-+                          builder.lookup(*src_data_, *type_info, "$0")));
++  builder.add(
++      fmt::format("$1 = {};\n"
++                  "if ($0 >= 0 && $0 < {}) {{\n"
++                  "  $1 = {};\n"
++                  "}}\n",
++                  builder.constant(*type_info, invalid_value),
++                  builder.constant(int(src_data_->size())),
++                  builder.lookup(*src_data_, *type_info, "$0")));
 +  type.destruct(invalid_value);
 +  return true;
 +}
@@ -816,7 +817,7 @@ index 5a920d9d..9ee4b61e 100644
  {
    static constexpr int8_t id = 0;
 diff --git a/source/blender/blenkernel/intern/mesh_sample.cc b/source/blender/blenkernel/intern/mesh_sample.cc
-index c76b52b1..bf058004 100644
+index c76b52b1..9dd59137 100644
 --- a/source/blender/blenkernel/intern/mesh_sample.cc
 +++ b/source/blender/blenkernel/intern/mesh_sample.cc
 @@ -2,8 +2,11 @@
@@ -855,7 +856,7 @@ index c76b52b1..bf058004 100644
  void BaryWeightFromPositionFn::hash_unique(UniqueHashBytes &hash) const
  {
    static constexpr int8_t id = 0;
-@@ -467,6 +487,28 @@ void NearestCornerFromPositionFn::call(const IndexMask &mask,
+@@ -467,6 +487,29 @@ void NearestCornerFromPositionFn::call(const IndexMask &mask,
                                nearest_corner);
  }
  
@@ -865,18 +866,19 @@ index c76b52b1..bf058004 100644
 +  if (!triangles) {
 +    return false;
 +  }
-+  builder.add(fmt::format("$2 = -1;\n"
-+                          "if ($1 != -1) {{\n"
-+                          "  const FnTriangle triangle = fn_triangle_{0}($1);\n"
-+                          "  const float3 a = $0 - triangle.a;\n"
-+                          "  const float3 b = $0 - triangle.b;\n"
-+                          "  const float3 c = $0 - triangle.c;\n"
-+                          "  const float3 distances = float3(dot(a, a), dot(b, b), dot(c, c));\n"
-+                          "  int i = (distances.y < distances.x) ? 1 : 0;\n"
-+                          "  i = (distances.z < distances[i]) ? 2 : i;\n"
-+                          "  $2 = fn_triangle_corners_{0}($1)[i];\n"
-+                          "}}\n",
-+                          *triangles));
++  builder.add(
++      fmt::format("$2 = -1;\n"
++                  "if ($1 != -1) {{\n"
++                  "  const FnTriangle triangle = fn_triangle_{0}($1);\n"
++                  "  const float3 a = $0 - triangle.a;\n"
++                  "  const float3 b = $0 - triangle.b;\n"
++                  "  const float3 c = $0 - triangle.c;\n"
++                  "  const float3 distances = float3(dot(a, a), dot(b, b), dot(c, c));\n"
++                  "  int i = (distances.y < distances.x) ? 1 : 0;\n"
++                  "  i = (distances.z < distances[i]) ? 2 : i;\n"
++                  "  $2 = fn_triangle_corners_{0}($1)[i];\n"
++                  "}}\n",
++                  *triangles));
 +  builder.set_cost(20.0f);
 +  return true;
 +}
@@ -884,7 +886,7 @@ index c76b52b1..bf058004 100644
  void NearestCornerFromPositionFn::hash_unique(UniqueHashBytes &hash) const
  {
    static constexpr int8_t id = 0;
-@@ -534,6 +576,73 @@ void BaryWeightSampleFn::call(const IndexMask &mask,
+@@ -534,6 +577,72 @@ void BaryWeightSampleFn::call(const IndexMask &mask,
    dst.type().value_initialize_indices(dst.data(), valid_mask.complement(mask, memory));
  }
  
@@ -934,19 +936,18 @@ index c76b52b1..bf058004 100644
 +  type.destruct(invalid_value);
 +  if (src_domain_ == AttrDomain::Face) {
 +    builder.add(fmt::format("  const int face = fn_triangle_face_{}($0);\n", *triangles));
-+    builder.add(
-+        fmt::format("  $2 = {};\n", builder.lookup(*source_data_, *type_info, "face")));
++    builder.add(fmt::format("  $2 = {};\n", builder.lookup(*source_data_, *type_info, "face")));
 +  }
 +  else {
 +    builder.add(fmt::format("  const int3 indices = fn_triangle_{}_{}($0);\n",
 +                            src_domain_ == AttrDomain::Point ? "verts" : "corners",
 +                            *triangles));
 +    for (const auto &[name, i] : {std::pair("a", "x"), std::pair("b", "y"), std::pair("c", "z")}) {
-+      builder.add(fmt::format(
-+          "  const {} {} = {};\n",
-+          type_info->glsl,
-+          name,
-+          builder.lookup(*source_data_, *type_info, fmt::format("indices.{}", i))));
++      builder.add(
++          fmt::format("  const {} {} = {};\n",
++                      type_info->glsl,
++                      name,
++                      builder.lookup(*source_data_, *type_info, fmt::format("indices.{}", i))));
 +    }
 +    builder.add(fmt::format("  $2 = {};\n", mix_code));
 +  }
@@ -960,10 +961,10 @@ index c76b52b1..bf058004 100644
    static constexpr int8_t id = 0;
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..f1f5d2ad
+index 00000000..356aa284
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1358 @@
+@@ -0,0 +1,1468 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -981,8 +982,10 @@ index 00000000..f1f5d2ad
 +#include <condition_variable>
 +#include <memory>
 +#include <mutex>
-+#include <fmt/format.h>
++#include <optional>
 +#include <sstream>
++
++#include <fmt/format.h>
 +
 +#include "BLI_array.hh"
 +#include "BLI_color_types.hh"
@@ -997,6 +1000,7 @@ index 00000000..f1f5d2ad
 +#include "BLI_time.h"
 +#include "BLI_vector.hh"
 +
++#include "BKE_global.hh"
 +#include "BKE_multi_function_gpu.hh"
 +
 +#include "DNA_userdef_types.h"
@@ -1065,8 +1069,6 @@ index 00000000..f1f5d2ad
 + * that it's checked again.
 + */
 +static constexpr int skipped_checks_num = 15;
-+/** Number of checks that are never skipped when functions can't be identified reliably. */
-+static constexpr int ambiguous_checks_num = 256;
 +
 +/** Don't use the GPU anymore when it didn't provide a result that many times. */
 +static constexpr int max_failures = 3;
@@ -1245,12 +1247,21 @@ index 00000000..f1f5d2ad
 +  GPU,
 +};
 +
-+/** Used to find out if the CPU or GPU is faster. */
++/**
++ * Used to find out if the CPU or GPU is faster.
++ *
++ * The results of both devices are not always exactly the same because of rounding. A random number
++ * that depends on such a value can be completely different then. So the device must not change all
++ * the time, because that would be visible in an animation.
++ */
 +struct Timings {
 +  /** Nanoseconds per operation, negative if it is not known yet. */
 +  float cpu = -1.0f;
 +  float gpu = -1.0f;
-+  /** The last time when it was checked if the slower device is still slower. */
++  /** The device whose result is used. */
++  Device device = Device::CPU;
++  /** Another thread is measuring how long the device takes that is not used currently. */
++  bool is_checking = false;
 +  double last_check_time = 0.0;
 +  /** Time until the next check, relative to the time that is necessary for the check. */
 +  float check_interval = first_check_interval;
@@ -1258,46 +1269,59 @@ index 00000000..f1f5d2ad
 +  static constexpr float first_check_interval = 10.0f;
 +  static constexpr float max_check_interval = 300.0f;
 +
-+  void add(const Device device, const float ns_per_operation)
-+  {
-+    float &value = device == Device::CPU ? this->cpu : this->gpu;
-+    const bool gpu_was_faster = this->gpu < this->cpu;
-+    /* Other threads can only make the evaluation slower. So the smallest value is typically the
-+     * most accurate one. Still forget old values over time. */
-+    value = (value < 0.0f) ? ns_per_operation : std::min(value * 1.1f, ns_per_operation);
-+    if (gpu_was_faster != (this->gpu < this->cpu)) {
-+      this->check_interval = first_check_interval;
-+    }
-+  }
-+
 +  bool is_known() const
 +  {
 +    return this->cpu >= 0.0f && this->gpu >= 0.0f;
 +  }
 +
-+  Device choose(const double cost, const double current_time)
++  Device other_device() const
 +  {
-+    if (this->gpu < 0.0f) {
-+      return Device::GPU;
++    return this->device == Device::CPU ? Device::GPU : Device::CPU;
++  }
++
++  void add(const Device measured_device, const float ns_per_operation)
++  {
++    float &value = measured_device == Device::CPU ? this->cpu : this->gpu;
++    /* Other threads can only make the evaluation slower. So the smallest value is typically the
++     * most accurate one. Still forget old values over time. */
++    value = (value < 0.0f) ? ns_per_operation : std::min(value * 1.1f, ns_per_operation);
++    if (!this->is_known()) {
++      return;
 +    }
-+    if (this->cpu < 0.0f) {
-+      this->last_check_time = current_time;
-+      return Device::CPU;
++    /* Only change the device when there is a clear difference. */
++    const float current = this->device == Device::CPU ? this->cpu : this->gpu;
++    const float other = this->device == Device::CPU ? this->gpu : this->cpu;
++    if (other < current * 0.8f) {
++      this->device = this->other_device();
++      this->check_interval = first_check_interval;
 +    }
-+    const auto [faster, slower] = std::minmax(this->cpu, this->gpu);
-+    const Device faster_device = this->gpu < this->cpu ? Device::GPU : Device::CPU;
-+    /* Sometimes check again if the slower device is still slower. The first measurement may not
-+     * have been accurate, for example because the computer was busy with something else. This only
-+     * takes a small fraction of the total time and should not be noticeable. */
-+    const double check_duration = double(slower) * cost * 1e-9;
-+    if ((slower < faster * 4.0f || check_duration < 0.05) &&
-+        current_time - this->last_check_time > check_duration * this->check_interval)
-+    {
-+      this->last_check_time = current_time;
++  }
++
++  /**
++   * \return True if the other device should be measured too. The first measurement may not have
++   * been accurate, for example because the computer was busy with something else. This only takes
++   * a small fraction of the total time and should not be noticeable.
++   */
++  bool should_check_other_device(const double cost, const double current_time)
++  {
++    if (this->is_checking) {
++      return false;
++    }
++    if (this->is_known()) {
++      const float current = this->device == Device::CPU ? this->cpu : this->gpu;
++      const float other = this->device == Device::CPU ? this->gpu : this->cpu;
++      const double check_duration = double(other) * cost * 1e-9;
++      if (other > current * 4.0f && check_duration > 0.05) {
++        return false;
++      }
++      if (current_time - this->last_check_time < check_duration * this->check_interval) {
++        return false;
++      }
 +      this->check_interval = std::min(this->check_interval * 3.0f, max_check_interval);
-+      return faster_device == Device::GPU ? Device::CPU : Device::GPU;
 +    }
-+    return faster_device;
++    this->last_check_time = current_time;
++    this->is_checking = true;
++    return true;
 +  }
 +};
 +
@@ -1311,14 +1335,18 @@ index 00000000..f1f5d2ad
 +  bool was_used = false;
 +  /** The index is the binary logarithm of the total number of operations. */
 +  std::array<Timings, 64> timings;
++  /** Only one thread at a time should find out which device is faster while rendering. */
++  Mutex render_mutex;
 +  std::atomic<int64_t> last_used = 0;
 +};
 +
-+/** Stored for functions that have been evaluated on the CPU because it is faster. */
++/** Used to avoid the overhead of checking which device is faster when that is always the CPU. */
 +struct FasterCPU {
-+  /** Number of evaluations that don't have to check again. Negative when checks are necessary. */
++  /** Number of evaluations that can use the CPU without checking again. */
 +  int skipped_checks = 0;
 +  float ns_per_element = 0.0f;
++  /** True when the GPU was used at least once. Then it always has to be checked. */
++  bool may_use_gpu = false;
 +};
 +
 +/** \} */
@@ -1510,34 +1538,42 @@ index 00000000..f1f5d2ad
 +    return true;
 +  }
 +
-+  void add_evaluation_on_faster_cpu(const uint64_t signature,
-+                                    const int64_t size,
-+                                    const double seconds,
-+                                    const bool was_known) override
++  void add_known_evaluation(const uint64_t signature,
++                            const int64_t size,
++                            const double seconds) override
 +  {
-+    const std::pair<uint64_t, int> key{signature, bitscan_reverse_uint64(uint64_t(size))};
-+    const float ns_per_element = float(seconds * 1e9 / double(size));
-+    if (was_known) {
-+      std::lock_guard lock{faster_cpu_mutex_};
-+      FasterCPU *item = faster_cpu_.lookup_ptr(key);
-+      if (item && ns_per_element > item->ns_per_element * 3.0f) {
-+        /* These are probably not the same functions or they do a lot more work because of different
-+         * settings. So it's not known if the CPU is faster. */
-+        item->skipped_checks = -ambiguous_checks_num;
-+      }
++    std::lock_guard lock{faster_cpu_mutex_};
++    FasterCPU *item = faster_cpu_.lookup_ptr({signature, bitscan_reverse_uint64(uint64_t(size))});
++    if (item && seconds * 1e9 / double(size) > item->ns_per_element * 3.0f) {
++      /* These are probably not the same functions or they do a lot more work because of different
++       * settings. So it's not known if the CPU is faster. */
++      item->skipped_checks = 0;
++    }
++  }
++
++  void add_checked_evaluation(const uint64_t signature,
++                              const int64_t size,
++                              const double seconds,
++                              const EvaluationResult result) override
++  {
++    if (result == EvaluationResult::UnknownOnCPU) {
 +      return;
 +    }
 +    std::lock_guard lock{faster_cpu_mutex_};
-+    if (faster_cpu_.size() > 1024) {
++    if (faster_cpu_.size() > 4096) {
 +      faster_cpu_.clear();
 +    }
-+    FasterCPU &item = faster_cpu_.lookup_or_add_default(key);
-+    if (item.skipped_checks < 0) {
-+      item.skipped_checks++;
-+      return;
++    FasterCPU &item = faster_cpu_.lookup_or_add_default(
++        {signature, bitscan_reverse_uint64(uint64_t(size))});
++    if (result == EvaluationResult::GPU) {
++      item.may_use_gpu = true;
++      item.skipped_checks = 0;
 +    }
-+    item.skipped_checks = skipped_checks_num;
-+    item.ns_per_element = ns_per_element;
++    if (!item.may_use_gpu) {
++      item.skipped_checks = skipped_checks_num;
++      item.ns_per_element = std::max(item.ns_per_element * 0.9f,
++                                     float(seconds * 1e9 / double(size)));
++    }
 +  }
 +
 +  EvaluationResult try_evaluate(const ProcedureCall &call,
@@ -1546,8 +1582,7 @@ index 00000000..f1f5d2ad
 +    const int64_t size = call.mask.size();
 +    ProcedureCode code;
 +    const bool mask_is_range = call.mask.to_range().has_value();
-+    if (!generate_procedure_code(
-+            call.procedure, call.inputs, call.is_index, mask_is_range, code))
++    if (!generate_procedure_code(call.procedure, call.inputs, call.is_index, mask_is_range, code))
 +    {
 +      Statistics &statistics = get_statistics();
 +      {
@@ -1557,13 +1592,14 @@ index 00000000..f1f5d2ad
 +      return EvaluationResult::Unsupported;
 +    }
 +
-+    const bool is_cpu_faster = this->evaluate_with_shader(
++    return this->evaluate_with_shader(
 +        code,
 +        size,
 +        code.cost * double(size),
-+        [&](gpu::Shader &shader) { return this->evaluate_on_gpu(call, code, shader); },
-+        evaluate_on_cpu);
-+    return is_cpu_faster ? EvaluationResult::SuccessOnFasterCPU : EvaluationResult::Success;
++        [&](gpu::Shader &shader, const bool /*is_test*/) {
++          return this->evaluate_on_gpu(call, code, shader);
++        },
++        [&](const bool /*is_test*/) { evaluate_on_cpu(); });
 +  }
 +
 +  void evaluate_on_cpu(const int64_t size, const FunctionRef<void()> fn) override
@@ -1591,72 +1627,146 @@ index 00000000..f1f5d2ad
 +        code,
 +        size,
 +        code.cost * double(size),
-+        [&](gpu::Shader &shader) { return this->blur_on_gpu(params, components, shader); },
-+        blur_on_cpu);
++        [&](gpu::Shader &shader, const bool is_test) {
++          return this->blur_on_gpu(params, components, shader, is_test);
++        },
++        [&](const bool is_test) {
++          if (!is_test) {
++            blur_on_cpu();
++            return;
++          }
++          /* The values are changed in place. */
++          HostMemoryPool::Buffer memory = host_memory_.acquire(size * components);
++          memcpy(memory.values().data(), params.values.data(), params.values.size_in_bytes());
++          blur_on_cpu();
++          memcpy(params.values.data(), memory.values().data(), params.values.size_in_bytes());
++          host_memory_.release(std::move(memory));
++        });
 +  }
 +
 + private:
 +  /**
 +   * \param cost: Approximate number of simple operations.
-+   * \param evaluate_on_gpu: Returns false if it did not succeed.
-+   * \return True if the CPU was used because it is faster.
++   * \param evaluate_on_gpu: Returns false if it did not succeed. The second parameter is true when
++   * only the time is measured. In this case, there will be another evaluation afterwards.
 +   */
-+  bool evaluate_with_shader(const ProcedureCode &code,
-+                            const int64_t size,
-+                            const double cost,
-+                            const FunctionRef<bool(gpu::Shader &shader)> evaluate_on_gpu,
-+                            const FunctionRef<void()> evaluate_on_cpu)
++  EvaluationResult evaluate_with_shader(
++      const ProcedureCode &code,
++      const int64_t size,
++      const double cost,
++      const FunctionRef<bool(gpu::Shader &shader, bool is_test)> evaluate_on_gpu,
++      const FunctionRef<void(bool is_test)> evaluate_on_cpu)
 +  {
 +    const bool is_automatic = U.geometry_nodes_device == USER_GEOMETRY_NODES_DEVICE_AUTO;
 +    if (is_automatic && cost < auto_min_cost) {
-+      this->evaluate_on_cpu(size, evaluate_on_cpu);
-+      return true;
++      this->evaluate_on_cpu(size, [&]() { evaluate_on_cpu(false); });
++      return EvaluationResult::FasterOnCPU;
 +    }
 +
 +    const std::shared_ptr<ProcedureShader> shader_ptr = this->ensure_shader(code);
 +    ProcedureShader &shader = *shader_ptr;
++    const bool is_rendering = G.is_rendering;
++    gpu::Shader *gpu_shader = this->get_compiled_shader(shader, !is_automatic || is_rendering);
 +    if (!is_automatic) {
-+      gpu::Shader *gpu_shader = this->get_compiled_shader(shader, true);
-+      if (gpu_shader == nullptr || !evaluate_on_gpu(*gpu_shader)) {
-+        this->evaluate_on_cpu(size, evaluate_on_cpu);
++      if (gpu_shader && evaluate_on_gpu(*gpu_shader, false)) {
++        return EvaluationResult::GPU;
 +      }
-+      return false;
++      this->evaluate_on_cpu(size, [&]() { evaluate_on_cpu(false); });
++      return EvaluationResult::UnknownOnCPU;
 +    }
 +
 +    Timings &timings = shader.timings[bitscan_reverse_uint64(uint64_t(cost)) ^ 63];
-+    gpu::Shader *gpu_shader = this->get_compiled_shader(shader, false);
-+    const double start_time = BLI_time_now_seconds();
-+    Device device = Device::CPU;
-+    bool is_first_use = false;
-+    bool is_cpu_faster = false;
-+    if (gpu_shader) {
++
++    /* Returns false if the device could not be used. */
++    const auto evaluate_and_measure = [&](const Device device, const bool is_test) {
++      const double start_time = BLI_time_now_seconds();
++      const bool success = device == Device::CPU || evaluate_on_gpu(*gpu_shader, is_test);
++      if (device == Device::CPU) {
++        this->evaluate_on_cpu(size, [&]() { evaluate_on_cpu(is_test); });
++      }
++      const float ns_per_operation = float((BLI_time_now_seconds() - start_time) * 1e9 / cost);
 +      std::lock_guard lock{shader.mutex};
-+      device = timings.choose(cost, start_time);
-+      is_first_use = !shader.was_used;
-+      shader.was_used = true;
-+      is_cpu_faster = device == Device::CPU && timings.is_known() && timings.cpu <= timings.gpu;
-+    }
-+    else {
++      if (!success) {
++        timings.add(device, 1.0e30f);
++        return false;
++      }
++      if (device == Device::GPU && !shader.was_used) {
++        shader.was_used = true;
++        /* The driver often does some additional work the first time a shader is used. That does
++         * not matter if the GPU is faster anyway. */
++        if (timings.cpu < 0.0f || ns_per_operation > timings.cpu * 0.5f) {
++          return true;
++        }
++      }
++      timings.add(device, ns_per_operation);
++      return true;
++    };
++
++    if (!gpu_shader) {
++      evaluate_and_measure(Device::CPU, false);
 +      /* The shader is still compiling or that failed. */
 +      std::lock_guard lock{shader.mutex};
-+      is_cpu_faster = shader.compilation == 0;
++      return shader.compilation == 0 ? EvaluationResult::FasterOnCPU :
++                                       EvaluationResult::UnknownOnCPU;
 +    }
 +
-+    if (device == Device::GPU && !evaluate_on_gpu(*gpu_shader)) {
-+      device = Device::CPU;
-+      is_cpu_faster = true;
++    if (is_rendering) {
++      /* All frames should use the same device, so find out now which one is faster. */
++      std::lock_guard render_lock{shader.render_mutex};
++      threading::isolate_task([&]() {
++        while (true) {
++          bool gpu_is_known;
++          bool cpu_is_known;
++          {
++            std::lock_guard lock{shader.mutex};
++            gpu_is_known = timings.gpu >= 0.0f;
++            cpu_is_known = timings.cpu >= 0.0f;
++          }
++          if (gpu_is_known && cpu_is_known) {
++            break;
++          }
++          if (!gpu_is_known) {
++            evaluate_and_measure(Device::GPU, true);
++          }
++          if (!cpu_is_known) {
++            evaluate_and_measure(Device::CPU, true);
++          }
++        }
++      });
 +    }
-+    if (device == Device::CPU) {
-+      this->evaluate_on_cpu(size, evaluate_on_cpu);
++    else {
++      std::optional<Device> device_to_check;
++      {
++        std::lock_guard lock{shader.mutex};
++        if (timings.should_check_other_device(cost, BLI_time_now_seconds())) {
++          device_to_check = timings.other_device();
++        }
++      }
++      if (device_to_check) {
++        evaluate_and_measure(*device_to_check, true);
++        std::lock_guard lock{shader.mutex};
++        timings.is_checking = false;
++      }
 +    }
-+    const double duration = BLI_time_now_seconds() - start_time;
-+    if (is_first_use) {
-+      /* The driver often does some additional work the first time a shader is used. */
-+      return false;
++
++    Device device;
++    {
++      std::lock_guard lock{shader.mutex};
++      device = timings.device;
++    }
++    /* The speed does not have to be known more accurately while rendering. */
++    const bool success = is_rendering ?
++                             device == Device::GPU && evaluate_on_gpu(*gpu_shader, false) :
++                             evaluate_and_measure(device, false);
++    if (!success) {
++      this->evaluate_on_cpu(size, [&]() { evaluate_on_cpu(false); });
++    }
++    if (device == Device::GPU) {
++      return EvaluationResult::GPU;
 +    }
 +    std::lock_guard lock{shader.mutex};
-+    timings.add(device, float(duration * 1e9 / cost));
-+    return is_cpu_faster;
++    return timings.is_known() && timings.device == Device::CPU ? EvaluationResult::FasterOnCPU :
++                                                                 EvaluationResult::UnknownOnCPU;
 +  }
 +
 +  void run_on_gpu_thread(const FunctionRef<void()> fn)
@@ -1917,16 +2027,13 @@ index 00000000..f1f5d2ad
 +    if (input_size > 0) {
 +      input_memory = host_memory_.acquire(input_size);
 +      for (const int i : code.inputs.index_range()) {
-+        this->gather_input(call,
-+                           code.inputs[i],
-+                           mask,
-+                           input_memory.values().drop_front(input_starts[i]));
++        this->gather_input(
++            call, code.inputs[i], mask, input_memory.values().drop_front(input_starts[i]));
 +      }
 +      for (const int i : code.lookup_arrays.index_range()) {
 +        const GVArray &values = code.lookup_arrays[i].values;
-+        gather_values(values,
-+                      IndexMask(values.size()),
-+                      input_memory.values().drop_front(lookup_starts[i]));
++        gather_values(
++            values, IndexMask(values.size()), input_memory.values().drop_front(lookup_starts[i]));
 +      }
 +    }
 +    HostMemoryPool::Buffer output_memory = host_memory_.acquire(output_size);
@@ -2063,7 +2170,10 @@ index 00000000..f1f5d2ad
 +    return size * type.words;
 +  }
 +
-+  bool blur_on_gpu(const BlurParams &params, const int components, gpu::Shader &shader)
++  bool blur_on_gpu(const BlurParams &params,
++                   const int components,
++                   gpu::Shader &shader,
++                   const bool is_test)
 +  {
 +    using namespace fn::multi_function::gpu;
 +    const double start_time = BLI_time_now_seconds();
@@ -2097,8 +2207,7 @@ index 00000000..f1f5d2ad
 +    threading::isolate_task([&]() {
 +      this->acquire_static_buffers({params.neighbors});
 +      this->run_on_gpu_thread([&]() {
-+        gpu::StorageBuf *params_buf = params_buffers_.get(
-+            shader_params.as_span().size_in_bytes());
++        gpu::StorageBuf *params_buf = params_buffers_.get(shader_params.as_span().size_in_bytes());
 +        GPU_storagebuf_update(params_buf, shader_params.data());
 +        gpu::StorageBuf *src_buf = input_buffers_.get(buffer_size);
 +        GPU_storagebuf_update(src_buf, memory.values().data());
@@ -2140,7 +2249,9 @@ index 00000000..f1f5d2ad
 +
 +    const bool success = memory.values()[values_size] == check_value;
 +    if (success) {
-+      memcpy(params.values.data(), memory.values().data(), params.values.size_in_bytes());
++      if (!is_test) {
++        memcpy(params.values.data(), memory.values().data(), params.values.size_in_bytes());
++      }
 +      get_statistics().gpu.add(size, BLI_time_now_seconds() - start_time);
 +    }
 +    else {
@@ -2610,10 +2721,10 @@ index f40b3e27..dd7985f1 100644
  }  // namespace fn::multi_function
 diff --git a/source/blender/functions/FN_multi_function_gpu.hh b/source/blender/functions/FN_multi_function_gpu.hh
 new file mode 100644
-index 00000000..671421db
+index 00000000..c2ce6a99
 --- /dev/null
 +++ b/source/blender/functions/FN_multi_function_gpu.hh
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,350 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -2714,7 +2825,8 @@ index 00000000..671421db
 +  UniqueHash key;
 +  /**
 +   * Can be used when it takes long to compute the key. It is only called when the buffer is really
-+   * needed. The value above only has to be different for different buffers in the same shader then.
++   * needed. The value above only has to be different for different buffers in the same shader
++   * then.
 +   */
 +  std::function<UniqueHash()> compute_key;
 +  /**
@@ -2820,14 +2932,14 @@ index 00000000..671421db
 +  void set_cost(float cost);
 +
 +  /**
-+   * Same as above but for functions whose real cost depends on the data, e.g. because they traverse
-+   * a tree. It can be much higher than the typical cost.
++   * Same as above but for functions whose real cost depends on the data, e.g. because they
++   * traverse a tree. It can be much higher than the typical cost.
 +   */
 +  void set_varying_cost(float typical_cost);
 +
 +  /**
-+   * Use this instead of adding code when the only output always has the given value. The caller has
-+   * to make sure that the value is not freed until the shader is executed.
++   * Use this instead of adding code when the only output always has the given value. The caller
++   * has to make sure that the value is not freed until the shader is executed.
 +   */
 +  void set_constant_output(const TypeInfo &type, const void *value);
 +
@@ -2891,12 +3003,15 @@ index 00000000..671421db
 +  Span<GMutableSpan> outputs;
 +};
 +
++/** Ordered so that the maximum describes multiple evaluations. */
 +enum class EvaluationResult {
 +  /** Nothing has been evaluated because some function does not support the GPU. */
 +  Unsupported,
-+  Success,
 +  /** The CPU was used because it is faster. */
-+  SuccessOnFasterCPU,
++  FasterOnCPU,
++  /** The CPU was used because it's not known yet which device is faster. */
++  UnknownOnCPU,
++  GPU,
 +};
 +
 +/** Implemented by the code that has access to the GPU. */
@@ -2905,8 +3020,8 @@ index 00000000..671421db
 +  virtual ~ProcedureEvaluator() = default;
 +
 +  /**
-+   * \return False when the CPU is always used for this number of elements. This allows avoiding any
-+   * overhead for small arrays.
++   * \return False when the CPU is always used for this number of elements. This allows avoiding
++   * any overhead for small arrays.
 +   */
 +  virtual bool may_use_gpu(int64_t size) const = 0;
 +
@@ -2932,15 +3047,13 @@ index 00000000..671421db
 +   */
 +  virtual bool is_cpu_known_to_be_faster(uint64_t signature, int64_t size) = 0;
 +
-+  /**
-+   * Has to be called after the CPU was used because it is faster.
-+   *
-+   * \param was_known: Result of the method above.
-+   */
-+  virtual void add_evaluation_on_faster_cpu(uint64_t signature,
-+                                            int64_t size,
-+                                            double seconds,
-+                                            bool was_known) = 0;
++  /** Has to be called after an evaluation where the method above returned true. */
++  virtual void add_known_evaluation(uint64_t signature, int64_t size, double seconds) = 0;
++  /** Has to be called after an evaluation where the method above returned false. */
++  virtual void add_checked_evaluation(uint64_t signature,
++                                      int64_t size,
++                                      double seconds,
++                                      EvaluationResult result) = 0;
 +};
 +
 +/** The evaluator is not owned. It can be null. */
@@ -2951,9 +3064,9 @@ index 00000000..671421db
 +std::optional<float> get_cost_if_supported(const MultiFunction &fn);
 +
 +/**
-+ * \return True if it makes sense to use the GPU to evaluate the fields. This is useful for code that
-+ * otherwise evaluates fields for a small number of elements at a time, which has to be done on the
-+ * CPU.
++ * \return True if it makes sense to use the GPU to evaluate the fields. This is useful for code
++ * that otherwise evaluates fields for a small number of elements at a time, which has to be done
++ * on the CPU.
 + */
 +bool should_evaluate_fields_on_gpu(Span<GFieldRef> fields, int64_t size);
 +
@@ -2963,7 +3076,7 @@ index 00000000..671421db
 +}  // namespace gpu
 +}  // namespace blender::fn::multi_function
 diff --git a/source/blender/functions/intern/field_evaluation.cc b/source/blender/functions/intern/field_evaluation.cc
-index 306f8cab..610e1a7c 100644
+index 306f8cab..5975d31f 100644
 --- a/source/blender/functions/intern/field_evaluation.cc
 +++ b/source/blender/functions/intern/field_evaluation.cc
 @@ -7,11 +7,13 @@
@@ -3011,7 +3124,7 @@ index 306f8cab..610e1a7c 100644
      variable_by_field.add_new(input_hash, &variable);
    }
  
-@@ -293,6 +300,384 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
+@@ -293,6 +300,377 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
    BLI_assert(procedure.validate());
  }
  
@@ -3034,8 +3147,8 @@ index 306f8cab..610e1a7c 100644
 +}
 +
 +/**
-+ * Evaluates fields on the GPU if possible. When only some functions support that, the field tree is
-+ * split into parts. The result of every part is passed as input to the parts that depend on it.
++ * Evaluates fields on the GPU if possible. When only some functions support that, the field tree
++ * is split into parts. The result of every part is passed as input to the parts that depend on it.
 + */
 +class VaryingFieldsEvaluator {
 + private:
@@ -3059,7 +3172,8 @@ index 306f8cab..610e1a7c 100644
 +  Vector<Operation> operations_;
 +  /** The key is the hash of every output of the operation that is used. */
 +  Map<UniqueHash, int> operation_by_field_;
-+  bool is_cpu_faster_ = true;
++  /** Combined result of all parts that have been evaluated. */
++  mf::gpu::EvaluationResult result_ = mf::gpu::EvaluationResult::FasterOnCPU;
 +
 + public:
 +  VaryingFieldsEvaluator(mf::gpu::ProcedureEvaluator &gpu_evaluator,
@@ -3078,20 +3192,20 @@ index 306f8cab..610e1a7c 100644
 +  {
 +  }
 +
-+  /** \return True when only the CPU was used because it is faster. */
-+  bool evaluate(const Span<GFieldRef> fields, const Span<GMutableSpan> outputs)
++  mf::gpu::EvaluationResult evaluate(const Span<GFieldRef> fields,
++                                     const Span<GMutableSpan> outputs)
 +  {
 +    this->gather_operations(fields);
 +    this->evaluate_constant_dependencies();
 +    if (this->evaluate_part(fields, outputs, true)) {
-+      return is_cpu_faster_;
++      return result_;
 +    }
 +    if (!this->find_stages()) {
 +      this->evaluate_part(fields, outputs, false);
-+      return is_cpu_faster_;
++      return result_;
 +    }
 +    this->evaluate_stages(fields, outputs);
-+    return is_cpu_faster_;
++    return result_;
 +  }
 +
 + private:
@@ -3220,19 +3334,13 @@ index 306f8cab..610e1a7c 100644
 +        is_index[i] = dynamic_cast<const IndexFieldInput *>(input->node) != nullptr;
 +      }
 +    }
-+    switch (gpu_evaluator_.try_evaluate({procedure, mask_, inputs_, is_index, outputs},
-+                                        evaluate_on_cpu))
-+    {
-+      case mf::gpu::EvaluationResult::Unsupported:
-+        return false;
-+      case mf::gpu::EvaluationResult::Success:
-+        is_cpu_faster_ = false;
-+        return true;
-+      case mf::gpu::EvaluationResult::SuccessOnFasterCPU:
-+        return true;
++    const mf::gpu::EvaluationResult result = gpu_evaluator_.try_evaluate(
++        {procedure, mask_, inputs_, is_index, outputs}, evaluate_on_cpu);
++    if (result == mf::gpu::EvaluationResult::Unsupported) {
++      return false;
 +    }
-+    BLI_assert_unreachable();
-+    return false;
++    result_ = std::max(result_, result);
++    return true;
 +  }
 +
 +  /** \return False when it's better to just use the CPU for everything. */
@@ -3251,8 +3359,7 @@ index 306f8cab..610e1a7c 100644
 +        const Operation &dependency =
 +            operations_[operation_by_field_.lookup(this->get_hash(input_field))];
 +        const bool is_same_device = dependency.use_gpu == operation.use_gpu;
-+        operation.stage = std::max(operation.stage,
-+                                   dependency.stage + (is_same_device ? 0 : 1));
++        operation.stage = std::max(operation.stage, dependency.stage + (is_same_device ? 0 : 1));
 +      }
 +    }
 +    return gpu_evaluator_.should_split(gpu_cost, mask_.size());
@@ -3360,8 +3467,7 @@ index 306f8cab..610e1a7c 100644
 +    if (!multi_fn || !handled_operations.add(multi_fn->node)) {
 +      continue;
 +    }
-+    signature = get_default_hash(signature,
-+                                 StringRef(multi_fn->node->multi_function().name()));
++    signature = get_default_hash(signature, StringRef(multi_fn->node->multi_function().name()));
 +    for (const GFieldRef input_field : multi_fn->node->inputs()) {
 +      fields_to_check.push(input_field);
 +    }
@@ -3396,7 +3502,7 @@ index 306f8cab..610e1a7c 100644
  Vector<GVArray> evaluate_fields(ResourceScope &scope,
                                  Span<GFieldRef> fields_to_evaluate,
                                  const IndexMask &mask,
-@@ -375,20 +760,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+@@ -375,20 +753,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
  
    /* Evaluate varying fields if necessary. */
    if (!varying_fields_to_evaluate.is_empty()) {
@@ -3418,7 +3524,7 @@ index 306f8cab..610e1a7c 100644
      for (const int i : varying_fields_to_evaluate.index_range()) {
        const GFieldRef &field = varying_fields_to_evaluate[i];
        const CPPType &type = field.cpp_type();
-@@ -417,20 +789,57 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
+@@ -417,20 +782,52 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
          is_output_written_to_dst[out_index] = true;
        }
  
@@ -3434,13 +3540,13 @@ index 306f8cab..610e1a7c 100644
 +    const uint64_t signature = may_use_gpu ? get_functions_signature(varying_fields_to_evaluate) :
 +                                             0;
 +    const double start_time = may_use_gpu ? BLI_time_now_seconds() : 0.0;
-+    const bool is_cpu_known_to_be_faster = may_use_gpu && gpu_evaluator->is_cpu_known_to_be_faster(
-+                                                              signature, mask.size());
-+    bool is_cpu_faster = true;
-+    if (may_use_gpu && !is_cpu_known_to_be_faster) {
++    if (may_use_gpu && !gpu_evaluator->is_cpu_known_to_be_faster(signature, mask.size())) {
 +      VaryingFieldsEvaluator evaluator{
 +          *gpu_evaluator, scope, field_tree_info, field_context_inputs, varying_fields, mask};
-+      is_cpu_faster = evaluator.evaluate(varying_fields_to_evaluate, outputs);
++      const mf::gpu::EvaluationResult result = evaluator.evaluate(varying_fields_to_evaluate,
++                                                                  outputs);
++      gpu_evaluator->add_checked_evaluation(
++          signature, mask.size(), BLI_time_now_seconds() - start_time, result);
 +    }
 +    else {
 +      mf::Procedure procedure;
@@ -3454,17 +3560,12 @@ index 306f8cab..610e1a7c 100644
 +      };
 +      if (may_use_gpu) {
 +        gpu_evaluator->evaluate_on_cpu(mask.size(), evaluate_on_cpu);
++        gpu_evaluator->add_known_evaluation(
++            signature, mask.size(), BLI_time_now_seconds() - start_time);
 +      }
 +      else {
 +        evaluate_on_cpu();
 +      }
-+    }
-+    if (may_use_gpu && is_cpu_faster) {
-+      gpu_evaluator->add_evaluation_on_faster_cpu(
-+          signature,
-+          mask.size(),
-+          BLI_time_now_seconds() - start_time,
-+          is_cpu_known_to_be_faster);
 +    }
    }
  
@@ -3545,10 +3646,10 @@ index c8e6d78f..c7bd8377 100644
    SignatureBuilder builder{"Copy", signature_};
 diff --git a/source/blender/functions/intern/multi_function_gpu.cc b/source/blender/functions/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..9b611183
+index 00000000..f2771ec6
 --- /dev/null
 +++ b/source/blender/functions/intern/multi_function_gpu.cc
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,787 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -3593,8 +3694,7 @@ index 00000000..9b611183
 +    infos.add_new(&CPPType::get<float4>(), {"float4", "float4", Storage::Float, 4});
 +    infos.add_new(&CPPType::get<float4x4>(), {"float4x4", "float4x4", Storage::Float, 16});
 +    infos.add_new(&CPPType::get<ColorGeometry4f>(), {"color", "float4", Storage::Float, 4});
-+    infos.add_new(&CPPType::get<math::Quaternion>(),
-+                  {"quaternion", "float4", Storage::Float, 4});
++    infos.add_new(&CPPType::get<math::Quaternion>(), {"quaternion", "float4", Storage::Float, 4});
 +    infos.add_new(&CPPType::get<int32_t>(), {"int", "int", Storage::Int, 1});
 +    infos.add_new(&CPPType::get<int2>(), {"int2", "int2", Storage::Int, 2});
 +    infos.add_new(&CPPType::get<int3>(), {"int3", "int3", Storage::Int, 3});
@@ -3622,8 +3722,8 @@ index 00000000..9b611183
 +{
 +  if (type.storage == TypeInfo::Storage::ByteColor) {
 +    const std::string word = get_word(0);
-+    return fmt::format(
-+        "uint4({0} & 0xFFu, ({0} >> 8u) & 0xFFu, ({0} >> 16u) & 0xFFu, {0} >> 24u)", word);
++    return fmt::format("uint4({0} & 0xFFu, ({0} >> 8u) & 0xFFu, ({0} >> 16u) & 0xFFu, {0} >> 24u)",
++                       word);
 +  }
 +  const char *convert = type.storage == TypeInfo::Storage::Float ? "uintBitsToFloat" : "int";
 +  if (type.storage == TypeInfo::Storage::Bool) {
@@ -3666,8 +3766,7 @@ index 00000000..9b611183
 +      return fmt::format("({} ? 1u : 0u)", variable);
 +    }
 +    case TypeInfo::Storage::ByteColor: {
-+      return fmt::format(
-+          "({0}.x | ({0}.y << 8u) | ({0}.z << 16u) | ({0}.w << 24u))", variable);
++      return fmt::format("({0}.x | ({0}.y << 8u) | ({0}.z << 16u) | ({0}.w << 24u))", variable);
 +    }
 +  }
 +  BLI_assert_unreachable();
@@ -3952,8 +4051,8 @@ index 00000000..9b611183
 +
 +  /** \param start, index: Expressions with type `uint`. */
 +  static std::string array_element_expression(const TypeInfo &type,
-+                                               const StringRef start,
-+                                               const StringRef index)
++                                              const StringRef start,
++                                              const StringRef index)
 +  {
 +    if (ELEM(type.storage, TypeInfo::Storage::Bool, TypeInfo::Storage::Int8)) {
 +      const std::string byte = fmt::format(
@@ -4030,7 +4129,8 @@ index 00000000..9b611183
 +      }
 +      /* Prevents the compiler from merging or reordering operations. A combined multiplication and
 +       * addition is more precise, but then the result can be different from the CPU. For example,
-+       * the difference of two products would not be exactly zero anymore when they are the same. */
++       * the difference of two products would not be exactly zero anymore when they are the same.
++       */
 +      const TypeInfo &type = *get_type_info(fn.param_type(i).data_type().single_type());
 +      const char *qualifier = type.storage == TypeInfo::Storage::Float ? "FN_PRECISE " : "";
 +      body_ += fmt::format("  {}{} {};\n", qualifier, type.glsl, param_names[i]);
@@ -4233,15 +4333,15 @@ index 00000000..9b611183
 +
 +std::string CodeBuilder::lookup(const GVArray &values, const TypeInfo &type, const StringRef index)
 +{
-+  this->add_global(fmt::format(
-+      "{} fn_lookup_{}(uint start, int index)\n"
-+      "{{\n"
-+      "  const uint i = uint(index);\n"
-+      "  return {};\n"
-+      "}}\n",
-+      type.glsl,
-+      type.name,
-+      ProcedureCodeGenerator::array_element_expression(type, "start", "i")));
++  this->add_global(
++      fmt::format("{} fn_lookup_{}(uint start, int index)\n"
++                  "{{\n"
++                  "  const uint i = uint(index);\n"
++                  "  return {};\n"
++                  "}}\n",
++                  type.glsl,
++                  type.name,
++                  ProcedureCodeGenerator::array_element_expression(type, "start", "i")));
 +  for (const LookupArray &lookup : generator_.r_code_.lookup_arrays) {
 +    /* The same array is often accessed multiple times but it's only uploaded once. */
 +    if (lookup.type == &type && is_same_array(lookup.values, values)) {
@@ -4289,8 +4389,7 @@ index 00000000..9b611183
 +      hashes[i] = XXH3_128bits(chunk.data(), size_t(chunk.size()));
 +    }
 +  });
-+  const XXH128_hash_t hash = XXH3_128bits(hashes.data(),
-+                                          size_t(hashes.as_span().size_in_bytes()));
++  const XXH128_hash_t hash = XXH3_128bits(hashes.data(), size_t(hashes.as_span().size_in_bytes()));
 +  r_key.add(bytes.size());
 +  r_key.add(hash.low64);
 +  r_key.add(hash.high64);
@@ -4340,10 +4439,10 @@ index 00000000..9b611183
 +}  // namespace blender::fn::multi_function::gpu
 diff --git a/source/blender/functions/intern/multi_function_gpu_library.cc b/source/blender/functions/intern/multi_function_gpu_library.cc
 new file mode 100644
-index 00000000..48678fd1
+index 00000000..585b991a
 --- /dev/null
 +++ b/source/blender/functions/intern/multi_function_gpu_library.cc
-@@ -0,0 +1,704 @@
+@@ -0,0 +1,705 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -4977,7 +5076,8 @@ index 00000000..48678fd1
 +    if (size == 4) {
 +      return "$0";
 +    }
-+    return (size == 1) ? fmt::format("float4({})", as_float) : fmt::format("float4({}, 0.0f)", xyz);
++    return (size == 1) ? fmt::format("float4({})", as_float) :
++                         fmt::format("float4({}, 0.0f)", xyz);
 +  }
 +  if (to == "color") {
 +    return (size == 4) ? "$0" : fmt::format("float4({}, 1.0f)", xyz);
@@ -5049,7 +5149,7 @@ index 00000000..48678fd1
 +
 +}  // namespace blender::fn::multi_function::gpu
 diff --git a/source/blender/geometry/GEO_reverse_uv_sampler.hh b/source/blender/geometry/GEO_reverse_uv_sampler.hh
-index 24b899c3..8d6fd6ef 100644
+index 24b899c3..fcb7ff5b 100644
 --- a/source/blender/geometry/GEO_reverse_uv_sampler.hh
 +++ b/source/blender/geometry/GEO_reverse_uv_sampler.hh
 @@ -4,6 +4,9 @@
@@ -5074,8 +5174,8 @@ index 24b899c3..8d6fd6ef 100644
 +    /** Index of the first row. */
 +    int y_min;
 +    /**
-+     * The first and last cell index of every row and the position of the first cell in the array of
-+     * offsets below.
++     * The first and last cell index of every row and the position of the first cell in the array
++     * of offsets below.
 +     */
 +    Array<int3> rows;
 +    /** Where the triangles of every cell start. There is an additional value after every row. */
@@ -7505,7 +7605,7 @@ index 3087ff99..a649fb72 100644
  
  static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 diff --git a/source/blender/nodes/function/nodes/node_fn_align_rotation_to_vector.cc b/source/blender/nodes/function/nodes/node_fn_align_rotation_to_vector.cc
-index 3b0ab05c..7bb5e4ae 100644
+index 3b0ab05c..b2efb916 100644
 --- a/source/blender/nodes/function/nodes/node_fn_align_rotation_to_vector.cc
 +++ b/source/blender/nodes/function/nodes/node_fn_align_rotation_to_vector.cc
 @@ -2,11 +2,15 @@
@@ -7524,7 +7624,7 @@ index 3b0ab05c..7bb5e4ae 100644
  #include "UI_interface_layout.hh"
  #include "UI_resources.hh"
  
-@@ -176,6 +180,26 @@ class AlignRotationToVectorFunction : public mf::MultiFunction {
+@@ -176,6 +180,27 @@ class AlignRotationToVectorFunction : public mf::MultiFunction {
      return hints;
    }
  
@@ -7534,7 +7634,8 @@ index 3b0ab05c..7bb5e4ae 100644
 +        "float3(1.0f, 0.0f, 0.0f)", "float3(0.0f, 1.0f, 0.0f)", "float3(0.0f, 0.0f, 1.0f)"};
 +    const int main_axis = main_axis_mode_.as_int();
 +    if (pivot_axis_mode_ == FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_AUTO) {
-+      builder.add(fmt::format("$3 = fn_align_quaternion_auto($0, $1, $2, {});\n", axes[main_axis]));
++      builder.add(
++          fmt::format("$3 = fn_align_quaternion_auto($0, $1, $2, {});\n", axes[main_axis]));
 +    }
 +    else if (pivot_axis_mode_ - 1 == main_axis) {
 +      builder.add("$3 = $0;\n");
@@ -7727,7 +7828,7 @@ index 302c0bf6..d4f9dde9 100644
  }
  
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc b/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
-index 72400f98..719d0ca6 100644
+index 72400f98..04a79020 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_curve_sample.cc
 @@ -2,6 +2,8 @@
@@ -7748,7 +7849,7 @@ index 72400f98..719d0ca6 100644
  #include "UI_interface_layout.hh"
  #include "UI_resources.hh"
  
-@@ -180,6 +184,93 @@ static void sample_indices_and_factors_to_compressed(const Span<float> accumulat
+@@ -180,6 +184,95 @@ static void sample_indices_and_factors_to_compressed(const Span<float> accumulat
    }
  }
  
@@ -7768,8 +7869,9 @@ index 72400f98..719d0ca6 100644
 +                                                const GeometryNodeCurveSampleMode length_mode)
 +{
 +  const auto lookup = [&](const StringRef index) {
-+    return builder.lookup(
-+        lengths, *mf::gpu::get_type_info(CPPType::get<float>()), fmt::format("{} + {}", start, index));
++    return builder.lookup(lengths,
++                          *mf::gpu::get_type_info(CPPType::get<float>()),
++                          fmt::format("{} + {}", start, index));
 +  };
 +  return fmt::format(
 +      "const float total_length = {total};\n"
@@ -7799,7 +7901,8 @@ index 72400f98..719d0ca6 100644
 +      "                                     fn_safe_divide(1.0f, segment_length);\n",
 +      fmt::arg("total", lookup(fmt::format("{} - 1", size))),
 +      fmt::arg("length", length),
-+      fmt::arg("mode_factor", length_mode == GEO_NODE_CURVE_SAMPLE_FACTOR ? " * total_length" : ""),
++      fmt::arg("mode_factor",
++               length_mode == GEO_NODE_CURVE_SAMPLE_FACTOR ? " * total_length" : ""),
 +      fmt::arg("size", size),
 +      fmt::arg("middle", lookup("first + half_count")),
 +      fmt::arg("segment_start", lookup("max(segment - 1, 0)")),
@@ -7842,7 +7945,7 @@ index 72400f98..719d0ca6 100644
  /**
   * Given an array of accumulated lengths, find the segment indices that
   * sample lengths lie on, and how far along the segment they are.
-@@ -216,6 +307,22 @@ class SampleFloatSegmentsFunction : public mf::MultiFunction {
+@@ -216,6 +309,18 @@ class SampleFloatSegmentsFunction : public mf::MultiFunction {
      sample_indices_and_lengths(
          accumulated_lengths_, lengths, length_mode_, mask, indices, lengths_in_segments);
    }
@@ -7850,12 +7953,8 @@ index 72400f98..719d0ca6 100644
 +  bool build_gpu_code(mf::gpu::CodeBuilder &builder) const override
 +  {
 +    const std::string size = builder.constant(int(accumulated_lengths_.size()));
-+    builder.add(build_gpu_sample_length_code(builder,
-+                                             VArray<float>::from_span(accumulated_lengths_),
-+                                             "0",
-+                                             size,
-+                                             "$0",
-+                                             length_mode_));
++    builder.add(build_gpu_sample_length_code(
++        builder, VArray<float>::from_span(accumulated_lengths_), "0", size, "$0", length_mode_));
 +    builder.add(
 +        "$1 = segment;\n"
 +        "$2 = factor * segment_length;\n");
@@ -7865,7 +7964,7 @@ index 72400f98..719d0ca6 100644
  };
  
  class SampleCurveFunction : public mf::MultiFunction {
-@@ -444,6 +551,136 @@ class SampleCurveFunction : public mf::MultiFunction {
+@@ -444,6 +549,138 @@ class SampleCurveFunction : public mf::MultiFunction {
      }
    }
  
@@ -7891,8 +7990,8 @@ index 72400f98..719d0ca6 100644
 +    const VArray<bool> cyclic = curves.cyclic();
 +    const Span<float> evaluated_lengths = curves.runtime->evaluated_length_cache.data();
 +
-+    /* The first evaluated point, the number of evaluated points, the first length and the number of
-+     * lengths of every curve. */
++    /* The first evaluated point, the number of evaluated points, the first length and the number
++     * of lengths of every curve. */
 +    Array<int4> curve_data(curves.curves_num());
 +    threading::parallel_for(curves.curves_range(), 1024, [&](const IndexRange range) {
 +      for (const int curve_i : range) {
@@ -7916,25 +8015,25 @@ index 72400f98..719d0ca6 100644
 +    BUFFER_FOR_CPP_TYPE_VALUE(type, default_value);
 +    type.copy_construct(type.default_value(), default_value);
 +    const std::string curves_num = builder.constant(curves.curves_num());
-+    builder.add(fmt::format(
-+        "$2 = float3(0.0f);\n"
-+        "$3 = float3(0.0f);\n"
-+        "$4 = float3(0.0f);\n"
-+        "$5 = {};\n"
-+        "int4 curve = int4(0);\n"
-+        "if ($0 >= 0 && $0 < {}) {{\n"
-+        "  curve = {};\n"
-+        "}}\n"
-+        "int point_a = -1;\n"
-+        "int point_b = -1;\n"
-+        "float sample_factor = 0.0f;\n"
-+        "if (curve.y == 1) {{\n"
-+        "  point_a = curve.x;\n"
-+        "  point_b = curve.x;\n"
-+        "}}\n",
-+        builder.constant(*type_info, default_value),
-+        curves_num,
-+        lookup(VArray<int4>::from_container(std::move(curve_data)), "$0")));
++    builder.add(
++        fmt::format("$2 = float3(0.0f);\n"
++                    "$3 = float3(0.0f);\n"
++                    "$4 = float3(0.0f);\n"
++                    "$5 = {};\n"
++                    "int4 curve = int4(0);\n"
++                    "if ($0 >= 0 && $0 < {}) {{\n"
++                    "  curve = {};\n"
++                    "}}\n"
++                    "int point_a = -1;\n"
++                    "int point_b = -1;\n"
++                    "float sample_factor = 0.0f;\n"
++                    "if (curve.y == 1) {{\n"
++                    "  point_a = curve.x;\n"
++                    "  point_b = curve.x;\n"
++                    "}}\n",
++                    builder.constant(*type_info, default_value),
++                    curves_num,
++                    lookup(VArray<int4>::from_container(std::move(curve_data)), "$0")));
 +    type.destruct(default_value);
 +
 +    const std::string sample_code = build_gpu_sample_length_code(
@@ -7977,7 +8076,8 @@ index 72400f98..719d0ca6 100644
 +      GArray<> original_values(type, curves.points_num());
 +      source_data_->materialize_to_uninitialized(original_values.data());
 +      GArray<> evaluated_values(type, curves.evaluated_points_num());
-+      curves.interpolate_to_evaluated(original_values.as_span(), evaluated_values.as_mutable_span());
++      curves.interpolate_to_evaluated(original_values.as_span(),
++                                      evaluated_values.as_mutable_span());
 +      for (const int curve_i : curves.curves_range()) {
 +        const IndexRange points = evaluated_points_by_curve[curve_i];
 +        if (points.size() == 1) {
@@ -7986,13 +8086,14 @@ index 72400f98..719d0ca6 100644
 +        }
 +      }
 +      const GVArray values = GVArray::from_garray(std::move(evaluated_values));
-+      builder.add(fmt::format("  const {0} a = {1};\n"
-+                              "  const {0} b = {2};\n"
-+                              "  $5 = {3};\n",
-+                              type_info->glsl,
-+                              builder.lookup(values, *type_info, "point_a"),
-+                              builder.lookup(values, *type_info, "point_b"),
-+                              interpolate_code));
++      builder.add(
++          fmt::format("  const {0} a = {1};\n"
++                      "  const {0} b = {2};\n"
++                      "  $5 = {3};\n",
++                      type_info->glsl,
++                      builder.lookup(values, *type_info, "point_a"),
++                      builder.lookup(values, *type_info, "point_b"),
++                      interpolate_code));
 +    }
 +    builder.add("}\n");
 +    builder.set_cost(150.0f);
@@ -8003,7 +8104,7 @@ index 72400f98..719d0ca6 100644
    {
      mutex_.ensure([&]() {
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_field_to_grid.cc b/source/blender/nodes/geometry/nodes/node_geo_field_to_grid.cc
-index 9860fbfd..872871a9 100644
+index 9860fbfd..0fa977a4 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_field_to_grid.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_field_to_grid.cc
 @@ -19,8 +19,12 @@
@@ -8019,7 +8120,7 @@ index 9860fbfd..872871a9 100644
  #endif
  
  namespace blender {
-@@ -228,6 +232,64 @@ BLI_NOINLINE static void process_voxels(const Span<fn::GField> fields,
+@@ -228,6 +232,63 @@ BLI_NOINLINE static void process_voxels(const Span<fn::GField> fields,
    }
  }
  
@@ -8073,9 +8174,8 @@ index 9860fbfd..872871a9 100644
 +      const GVArraySpan values = evaluator.get_evaluated(i);
 +      threading::parallel_for(batch.index_range(), 256, [&](const IndexRange range) {
 +        const IndexRange voxels_range = offsets[range];
-+        grid::set_grid_values(*output_grids[i],
-+                              values.slice(voxels_range),
-+                              voxels.as_span().slice(voxels_range));
++        grid::set_grid_values(
++            *output_grids[i], values.slice(voxels_range), voxels.as_span().slice(voxels_range));
 +      });
 +    }
 +  }
@@ -8084,7 +8184,7 @@ index 9860fbfd..872871a9 100644
  BLI_NOINLINE static void process_tiles(const Span<fn::GField> fields,
                                         const openvdb::math::Transform &transform,
                                         const Span<openvdb::CoordBBox> tiles,
-@@ -323,16 +385,27 @@ static void node_geo_exec(GeoNodeExecParams params)
+@@ -323,16 +384,27 @@ static void node_geo_exec(GeoNodeExecParams params)
      output_grids[i] = grid::create_grid_with_topology(mask_tree, transform, grid_type);
    }
  
@@ -8116,7 +8216,7 @@ index 9860fbfd..872871a9 100644
        [&](const Span<openvdb::CoordBBox> tiles) {
          process_tiles(fields, transform, tiles, output_grids);
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc b/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
-index 6813b630..0d2c7cab 100644
+index 6813b630..8e9e4d3d 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_image_texture.cc
 @@ -2,13 +2,18 @@
@@ -8167,9 +8267,8 @@ index 6813b630..0d2c7cab 100644
 +    };
 +    buffer.size = pixels.size() * 4;
 +    buffer.fill = [pixels](MutableSpan<uint32_t> r_data) {
-+      threading::memory_bandwidth_bound_task(pixels.size_in_bytes(), [&]() {
-+        array_utils::copy(pixels.cast<uint32_t>(), r_data);
-+      });
++      threading::memory_bandwidth_bound_task(
++          pixels.size_in_bytes(), [&]() { array_utils::copy(pixels.cast<uint32_t>(), r_data); });
 +    };
 +    const std::string buffer_name = builder.static_buffer(std::move(buffer));
 +    if (buffer_name.empty()) {
@@ -8217,10 +8316,11 @@ index 6813b630..0d2c7cab 100644
 +      return false;
 +    }
 +    builder.include("gpu_shader_fn_image_lib.glsl");
-+    builder.add(fmt::format("const int2 size = {};\n"
-+                            "int x;\n"
-+                            "int y;\n",
-+                            builder.constant(int2(image_buffer_->x, image_buffer_->y))));
++    builder.add(
++        fmt::format("const int2 size = {};\n"
++                    "int x;\n"
++                    "int y;\n",
++                    builder.constant(int2(image_buffer_->x, image_buffer_->y))));
 +    switch (interpolation_) {
 +      case SHD_INTERP_LINEAR:
 +        builder.add(
@@ -8262,22 +8362,22 @@ index 6813b630..0d2c7cab 100644
 +        break;
 +      case SHD_INTERP_CUBIC:
 +      case SHD_INTERP_SMART:
-+        builder.add(
-+            fmt::format("const float fx = fn_image_fraction($0.x * float(size.x) - 0.5f, x);\n"
-+                        "const float fy = fn_image_fraction($0.y * float(size.y) - 0.5f, y);\n"
-+                        "const float4 weights_x = fn_image_cubic_weights(fx);\n"
-+                        "const float4 weights_y = fn_image_cubic_weights(fy);\n"
-+                        "$1 = float4(0.0f);\n"
-+                        "for (int i = 0; i < 4; i++) {{\n"
-+                        "  const int row = {wrap}(y - 1 + i, size.y);\n"
-+                        "  float4 sum = float4(0.0f);\n"
-+                        "  for (int j = 0; j < 4; j++) {{\n"
-+                        "    sum += weights_x[j] * {pixel}(size, {wrap}(x - 1 + j, size.x), row);\n"
-+                        "  }}\n"
-+                        "  $1 += weights_y[i] * sum;\n"
-+                        "}}\n",
-+                        fmt::arg("wrap", wrap),
-+                        fmt::arg("pixel", pixel)));
++        builder.add(fmt::format(
++            "const float fx = fn_image_fraction($0.x * float(size.x) - 0.5f, x);\n"
++            "const float fy = fn_image_fraction($0.y * float(size.y) - 0.5f, y);\n"
++            "const float4 weights_x = fn_image_cubic_weights(fx);\n"
++            "const float4 weights_y = fn_image_cubic_weights(fy);\n"
++            "$1 = float4(0.0f);\n"
++            "for (int i = 0; i < 4; i++) {{\n"
++            "  const int row = {wrap}(y - 1 + i, size.y);\n"
++            "  float4 sum = float4(0.0f);\n"
++            "  for (int j = 0; j < 4; j++) {{\n"
++            "    sum += weights_x[j] * {pixel}(size, {wrap}(x - 1 + j, size.x), row);\n"
++            "  }}\n"
++            "  $1 += weights_y[i] * sum;\n"
++            "}}\n",
++            fmt::arg("wrap", wrap),
++            fmt::arg("pixel", pixel)));
 +        builder.set_cost(250.0f);
 +        break;
 +      default:
@@ -8355,7 +8455,7 @@ index b7d4b1b6..8aa3f651 100644
  
  class LazyFunctionForIndexSwitchNode : public LazyFunction {
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_menu_switch.cc b/source/blender/nodes/geometry/nodes/node_geo_menu_switch.cc
-index 99ac7975..4971eae2 100644
+index 99ac7975..598c0191 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_menu_switch.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_menu_switch.cc
 @@ -2,8 +2,12 @@
@@ -8406,8 +8506,8 @@ index 99ac7975..4971eae2 100644
 +  {
 +    const Span<NodeEnumItem> items = enum_def_.items();
 +    for (const int i : items.index_range()) {
-+      builder.add(fmt::format(
-+          "${} = $0 == {};\n", 1 + i, builder.constant(int(items[i].identifier))));
++      builder.add(
++          fmt::format("${} = $0 == {};\n", 1 + i, builder.constant(int(items[i].identifier))));
 +    }
 +    builder.set_cost(float(items.size()));
 +    return true;
@@ -8417,7 +8517,7 @@ index 99ac7975..4971eae2 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
-index d3e1d495..ec24a14b 100644
+index d3e1d495..5fc7fe3c 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 @@ -2,9 +2,12 @@
@@ -8475,21 +8575,21 @@ index d3e1d495..ec24a14b 100644
 +    if (gpu_trees.is_empty()) {
 +      return false;
 +    }
-+    builder.add(fmt::format(
-+        "$2 = float3(0.0f);\n"
-+        "$3 = 0.0f;\n"
-+        "$4 = $1 == {};\n"
-+        "if ($4) {{\n"
-+        "  FnNearest nearest = fn_bvh_nearest_{}($0);\n",
-+        builder.constant(group_indices_[0]),
-+        gpu_trees[0].name));
++    builder.add(
++        fmt::format("$2 = float3(0.0f);\n"
++                    "$3 = 0.0f;\n"
++                    "$4 = $1 == {};\n"
++                    "if ($4) {{\n"
++                    "  FnNearest nearest = fn_bvh_nearest_{}($0);\n",
++                    builder.constant(group_indices_[0]),
++                    gpu_trees[0].name));
 +    for (const bke::GPUBVHTree &gpu_tree : gpu_trees.as_span().drop_front(1)) {
-+      builder.add(fmt::format(
-+          "  const FnNearest other = fn_bvh_nearest_{}($0);\n"
-+          "  if (other.distance_squared < nearest.distance_squared) {{\n"
-+          "    nearest = other;\n"
-+          "  }}\n",
-+          gpu_tree.name));
++      builder.add(
++          fmt::format("  const FnNearest other = fn_bvh_nearest_{}($0);\n"
++                      "  if (other.distance_squared < nearest.distance_squared) {{\n"
++                      "    nearest = other;\n"
++                      "  }}\n",
++                      gpu_tree.name));
 +    }
 +    builder.add(
 +        "  $2 = nearest.position;\n"
@@ -8673,7 +8773,7 @@ index b015839b..4472a38f 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
-index 6e7c4146..59d384c2 100644
+index 6e7c4146..13e4d4b3 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_nearest_surface.cc
 @@ -2,7 +2,10 @@
@@ -8702,17 +8802,17 @@ index 6e7c4146..59d384c2 100644
 +    if (!gpu_tree) {
 +      return false;
 +    }
-+    builder.add(fmt::format(
-+        "$2 = -1;\n"
-+        "$3 = float3(0.0f);\n"
-+        "$4 = $1 == {};\n"
-+        "if ($4) {{\n"
-+        "  const FnNearest nearest = fn_bvh_nearest_{}($0);\n"
-+        "  $2 = nearest.index;\n"
-+        "  $3 = nearest.position;\n"
-+        "}}\n",
-+        builder.constant(group_indices_[0]),
-+        gpu_tree->name));
++    builder.add(
++        fmt::format("$2 = -1;\n"
++                    "$3 = float3(0.0f);\n"
++                    "$4 = $1 == {};\n"
++                    "if ($4) {{\n"
++                    "  const FnNearest nearest = fn_bvh_nearest_{}($0);\n"
++                    "  $2 = nearest.index;\n"
++                    "  $3 = nearest.position;\n"
++                    "}}\n",
++                    builder.constant(group_indices_[0]),
++                    gpu_tree->name));
 +    builder.set_varying_cost(3000.0f);
 +    return true;
 +  }
@@ -8721,7 +8821,7 @@ index 6e7c4146..59d384c2 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
-index b8aaa7bd..6150abf6 100644
+index b8aaa7bd..922d09c0 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_sample_uv_surface.cc
 @@ -2,6 +2,8 @@
@@ -8761,43 +8861,43 @@ index b8aaa7bd..6150abf6 100644
 +    const VArray<float2> uv_map = VArray<float2>::from_span(source_uv_map_);
 +    builder.include("gpu_shader_fn_geometry_lib.glsl");
 +    /* This is the same as #ReverseUVSampler::sample. */
-+    builder.add(fmt::format(
-+        "$1 = false;\n"
-+        "$2 = -1;\n"
-+        "$3 = float3(0.0f);\n"
-+        "const float2 cell = $0 * float({});\n"
-+        "const int cell_x = fn_int(cell.x);\n"
-+        "const int row_index = fn_int(cell.y) - {};\n"
-+        "int start = 0;\n"
-+        "int end = 0;\n"
-+        "if (row_index >= 0 && row_index < {}) {{\n"
-+        "  const int3 row = {};\n"
-+        "  if (cell_x >= row.x && cell_x <= row.y) {{\n"
-+        "    const int cell_index = row.z + (cell_x - row.x);\n"
-+        "    start = {};\n"
-+        "    end = {};\n"
-+        "  }}\n"
-+        "}}\n",
-+        builder.constant(grid.resolution),
-+        builder.constant(grid.y_min),
-+        rows_num,
-+        lookup(VArray<int3>::from_container(std::move(grid.rows)), "row_index"),
-+        lookup(cell_offsets, "cell_index"),
-+        lookup(cell_offsets, "cell_index + 1")));
-+    builder.add(fmt::format(
-+        "float best_distance = 1e30f;\n"
-+        "bool is_ambiguous = false;\n"
-+        "for (int i = start; i < end; i++) {{\n"
-+        "  const int triangle = {};\n"
-+        "  const int3 corners = {};\n"
-+        "  const float2 a = {};\n"
-+        "  const float2 b = {};\n"
-+        "  const float2 c = {};\n",
-+        lookup(VArray<int>::from_container(std::move(grid.tri_indices)), "i"),
-+        lookup(VArray<int3>::from_span(corner_tris), "triangle"),
-+        lookup(uv_map, "corners.x"),
-+        lookup(uv_map, "corners.y"),
-+        lookup(uv_map, "corners.z")));
++    builder.add(
++        fmt::format("$1 = false;\n"
++                    "$2 = -1;\n"
++                    "$3 = float3(0.0f);\n"
++                    "const float2 cell = $0 * float({});\n"
++                    "const int cell_x = fn_int(cell.x);\n"
++                    "const int row_index = fn_int(cell.y) - {};\n"
++                    "int start = 0;\n"
++                    "int end = 0;\n"
++                    "if (row_index >= 0 && row_index < {}) {{\n"
++                    "  const int3 row = {};\n"
++                    "  if (cell_x >= row.x && cell_x <= row.y) {{\n"
++                    "    const int cell_index = row.z + (cell_x - row.x);\n"
++                    "    start = {};\n"
++                    "    end = {};\n"
++                    "  }}\n"
++                    "}}\n",
++                    builder.constant(grid.resolution),
++                    builder.constant(grid.y_min),
++                    rows_num,
++                    lookup(VArray<int3>::from_container(std::move(grid.rows)), "row_index"),
++                    lookup(cell_offsets, "cell_index"),
++                    lookup(cell_offsets, "cell_index + 1")));
++    builder.add(
++        fmt::format("float best_distance = 1e30f;\n"
++                    "bool is_ambiguous = false;\n"
++                    "for (int i = start; i < end; i++) {{\n"
++                    "  const int triangle = {};\n"
++                    "  const int3 corners = {};\n"
++                    "  const float2 a = {};\n"
++                    "  const float2 b = {};\n"
++                    "  const float2 c = {};\n",
++                    lookup(VArray<int>::from_container(std::move(grid.tri_indices)), "i"),
++                    lookup(VArray<int3>::from_span(corner_tris), "triangle"),
++                    lookup(uv_map, "corners.x"),
++                    lookup(uv_map, "corners.y"),
++                    lookup(uv_map, "corners.z")));
 +    builder.add(
 +        "  float3 weights;\n"
 +        "  if (!fn_barycentric_coords(a, b, c, $0, weights)) {\n"
@@ -8973,7 +9073,7 @@ index 2db41a68..c2a4d2f8 100644
  
    geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
 diff --git a/source/blender/nodes/intern/list_function_eval.cc b/source/blender/nodes/intern/list_function_eval.cc
-index 351e60b9..ca5ca5a1 100644
+index 351e60b9..28866f4e 100644
 --- a/source/blender/nodes/intern/list_function_eval.cc
 +++ b/source/blender/nodes/intern/list_function_eval.cc
 @@ -2,7 +2,12 @@
@@ -8989,7 +9089,7 @@ index 351e60b9..ca5ca5a1 100644
  #include "NOD_geometry_exec.hh"
  #include "NOD_geometry_nodes_lazy_function.hh"
  #include "NOD_geometry_nodes_list.hh"
-@@ -75,6 +80,23 @@ void SampleIndexFunction::call(const IndexMask &mask,
+@@ -75,6 +80,24 @@ void SampleIndexFunction::call(const IndexMask &mask,
    }
  }
  
@@ -9000,13 +9100,14 @@ index 351e60b9..ca5ca5a1 100644
 +  if (!type_info) {
 +    return false;
 +  }
-+  builder.add(fmt::format("$1 = {};\n"
-+                          "if ($0 >= 0 && $0 < {}) {{\n"
-+                          "  $1 = {};\n"
-+                          "}}\n",
-+                          builder.constant(*type_info, type.default_value()),
-+                          builder.constant(int(list_->size())),
-+                          builder.lookup(list_->varray(), *type_info, "$0")));
++  builder.add(
++      fmt::format("$1 = {};\n"
++                  "if ($0 >= 0 && $0 < {}) {{\n"
++                  "  $1 = {};\n"
++                  "}}\n",
++                  builder.constant(*type_info, type.default_value()),
++                  builder.constant(int(list_->size())),
++                  builder.lookup(list_->varray(), *type_info, "$0")));
 +  return true;
 +}
 +
@@ -9202,7 +9303,7 @@ index ae62cfdc..e5daeeb5 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_curves.cc b/source/blender/nodes/shader/nodes/node_shader_curves.cc
-index dfc43830..f75d943a 100644
+index dfc43830..f976133e 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_curves.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_curves.cc
 @@ -6,8 +6,12 @@
@@ -9315,7 +9416,7 @@ index dfc43830..f75d943a 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -291,6 +378,22 @@ class CurveRGBFunction : public mf::MultiFunction {
+@@ -291,6 +378,23 @@ class CurveRGBFunction : public mf::MultiFunction {
      });
    }
  
@@ -9323,12 +9424,13 @@ index dfc43830..f75d943a 100644
 +  {
 +    add_curve_gpu_function(builder);
 +    builder.add("$2 = $1;\n");
-+    builder.add(fmt::format("const int combined_curve = {};\n",
-+                            add_curve_gpu_data(builder, cumap_, 3)));
++    builder.add(
++        fmt::format("const int combined_curve = {};\n", add_curve_gpu_data(builder, cumap_, 3)));
 +    for (const int i : IndexRange(3)) {
-+      builder.add(fmt::format("$2[{0}] = fn_curve_map(fn_curve_map($1[{0}], combined_curve), {1});\n",
-+                              i,
-+                              add_curve_gpu_data(builder, cumap_, i)));
++      builder.add(
++          fmt::format("$2[{0}] = fn_curve_map(fn_curve_map($1[{0}], combined_curve), {1});\n",
++                      i,
++                      add_curve_gpu_data(builder, cumap_, i)));
 +    }
 +    builder.add("if ($0 != 1.0f) {\n  $2 = $1 * (1.0f - $0) + $2 * $0;\n}\n$2.w = 1.0f;\n");
 +    builder.set_cost(50.0f);
@@ -9338,7 +9440,7 @@ index dfc43830..f75d943a 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -437,6 +540,21 @@ class CurveFloatFunction : public mf::MultiFunction {
+@@ -437,6 +541,21 @@ class CurveFloatFunction : public mf::MultiFunction {
      });
    }
  
@@ -9410,7 +9512,7 @@ index 56ac0819..c7420aaf 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_mix_rgb.cc b/source/blender/nodes/shader/nodes/node_shader_mix_rgb.cc
-index 4cff31ba..b530c823 100644
+index 4cff31ba..6dc11a99 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_mix_rgb.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_mix_rgb.cc
 @@ -6,9 +6,13 @@
@@ -9427,15 +9529,14 @@ index 4cff31ba..b530c823 100644
  #include "BKE_material.hh"
  
  #include "BLI_math_vector.h"
-@@ -147,6 +151,17 @@ class MixRGBFunction : public mf::MultiFunction {
+@@ -147,6 +151,16 @@ class MixRGBFunction : public mf::MultiFunction {
            [&](const int64_t i) { clamp_v4(results[i], 0.0f, 1.0f); });
      }
    }
 +
 +  bool build_gpu_code(mf::gpu::CodeBuilder &builder) const override
 +  {
-+    builder.add(
-+        fmt::format("$3 = fn_ramp_blend({}, $1, clamp($0, 0.0f, 1.0f), $2);\n", type_));
++    builder.add(fmt::format("$3 = fn_ramp_blend({}, $1, clamp($0, 0.0f, 1.0f), $2);\n", type_));
 +    if (clamp_) {
 +      builder.add("$3 = clamp($3, 0.0f, 1.0f);\n");
 +    }
@@ -9486,7 +9587,7 @@ index 15d86abe..11125f93 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc b/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
-index 72bf9f0a..9e161576 100644
+index 72bf9f0a..63f28f79 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_tex_brick.cc
 @@ -2,8 +2,12 @@
@@ -9509,21 +9610,21 @@ index 72bf9f0a..9e161576 100644
 +  bool build_gpu_code(mf::gpu::CodeBuilder &builder) const override
 +  {
 +    builder.include("gpu_shader_common_hash.glsl");
-+    builder.add(
-+        fmt::format("const float3 p = $0 * $4;\n"
-+                    "const int row = fn_int(floor(p.y / $9));\n"
-+                    "const int offset_frequency = {};\n"
-+                    "const int squash_frequency = {};\n"
-+                    "float brick_width = $8;\n"
-+                    "float offset = 0.0f;\n"
-+                    "if (offset_frequency != 0 && squash_frequency != 0) {{\n"
-+                    "  brick_width *= (fn_remainder(row, squash_frequency) != 0) ? 1.0f : {};\n"
-+                    "  offset = (fn_remainder(row, offset_frequency) != 0) ? 0.0f : brick_width * {};\n"
-+                    "}}\n",
-+                    builder.constant(offset_freq_),
-+                    builder.constant(squash_freq_),
-+                    builder.constant(squash_),
-+                    builder.constant(offset_)));
++    builder.add(fmt::format(
++        "const float3 p = $0 * $4;\n"
++        "const int row = fn_int(floor(p.y / $9));\n"
++        "const int offset_frequency = {};\n"
++        "const int squash_frequency = {};\n"
++        "float brick_width = $8;\n"
++        "float offset = 0.0f;\n"
++        "if (offset_frequency != 0 && squash_frequency != 0) {{\n"
++        "  brick_width *= (fn_remainder(row, squash_frequency) != 0) ? 1.0f : {};\n"
++        "  offset = (fn_remainder(row, offset_frequency) != 0) ? 0.0f : brick_width * {};\n"
++        "}}\n",
++        builder.constant(offset_freq_),
++        builder.constant(squash_freq_),
++        builder.constant(squash_),
++        builder.constant(offset_)));
 +    builder.add(
 +        "const int brick = fn_int(floor((p.x + offset) / brick_width));\n"
 +        "const float x = (p.x + offset) - brick_width * float(brick);\n"
@@ -9799,7 +9900,7 @@ index 7e5557d0..55f372be 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc b/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
-index 68fe8d17..11b7c630 100644
+index 68fe8d17..4dc39536 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_tex_voronoi.cc
 @@ -2,9 +2,13 @@
@@ -9878,7 +9979,7 @@ index 68fe8d17..11b7c630 100644
  class VoronoiMetricFunction : public mf::MultiFunction {
   private:
    int dimensions_;
-@@ -514,6 +573,66 @@ class VoronoiMetricFunction : public mf::MultiFunction {
+@@ -514,6 +573,67 @@ class VoronoiMetricFunction : public mf::MultiFunction {
      }
    }
  
@@ -9904,11 +10005,12 @@ index 68fe8d17..11b7c630 100644
 +
 +    add_voronoi_gpu_params(
 +        builder, feature_, metric_, normalize_, scale, detail, roughness, lacunarity, randomness);
-+    builder.add(fmt::format("params.smoothness = clamp({} / 2.0f, 0.0f, 0.5f);\n"
-+                            "params.exponent = {};\n"
-+                            "const float max_offset = 0.5f + 0.5f * params.randomness;\n",
-+                            smoothness,
-+                            exponent));
++    builder.add(
++        fmt::format("params.smoothness = clamp({} / 2.0f, 0.0f, 0.5f);\n"
++                    "params.exponent = {};\n"
++                    "const float max_offset = 0.5f + 0.5f * params.randomness;\n",
++                    smoothness,
++                    exponent));
 +    if (dimensions_ == 1) {
 +      builder.add("params.max_distance = max_offset;\n");
 +    }
@@ -9945,7 +10047,7 @@ index 68fe8d17..11b7c630 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -672,6 +791,38 @@ class VoronoiDistToEdgeFunction : public mf::MultiFunction {
+@@ -672,6 +792,39 @@ class VoronoiDistToEdgeFunction : public mf::MultiFunction {
      }
    }
  
@@ -9971,12 +10073,13 @@ index 68fe8d17..11b7c630 100644
 +                           roughness,
 +                           lacunarity,
 +                           randomness);
-+    builder.add(fmt::format("params.smoothness = 0.0f;\n"
-+                            "params.exponent = 0.0f;\n"
-+                            "params.max_distance = 0.5f + 0.5f * params.randomness;\n"
-+                            "${} = fractal_voronoi_distance_to_edge(params, {});\n",
-+                            distance,
-+                            get_voronoi_gpu_coordinates(dimensions_, vector, w, scale)));
++    builder.add(
++        fmt::format("params.smoothness = 0.0f;\n"
++                    "params.exponent = 0.0f;\n"
++                    "params.max_distance = 0.5f + 0.5f * params.randomness;\n"
++                    "${} = fractal_voronoi_distance_to_edge(params, {});\n",
++                    distance,
++                    get_voronoi_gpu_coordinates(dimensions_, vector, w, scale)));
 +    builder.set_cost(voronoi_gpu_cost(dimensions_) * 5.0f);
 +    return true;
 +  }
@@ -9984,7 +10087,7 @@ index 68fe8d17..11b7c630 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
-@@ -792,6 +943,30 @@ class VoronoiNSphereFunction : public mf::MultiFunction {
+@@ -792,6 +945,30 @@ class VoronoiNSphereFunction : public mf::MultiFunction {
      }
    }
  
@@ -10126,7 +10229,7 @@ index 45f8f96d..eadbc947 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/shader/nodes/node_shader_vector_rotate.cc b/source/blender/nodes/shader/nodes/node_shader_vector_rotate.cc
-index 75c2f861..0224e9ac 100644
+index 75c2f861..c886a4aa 100644
 --- a/source/blender/nodes/shader/nodes/node_shader_vector_rotate.cc
 +++ b/source/blender/nodes/shader/nodes/node_shader_vector_rotate.cc
 @@ -125,7 +125,7 @@ static const mf::MultiFunction *get_multi_function(const bNode &node)
@@ -10165,12 +10268,13 @@ index 75c2f861..0224e9ac 100644
                return sh_node_vector_rotate_around_axis(in, center, axis, -angle);
              });
          return &fn;
-@@ -186,7 +186,7 @@ static const mf::MultiFunction *get_multi_function(const bNode &node)
+@@ -186,7 +186,8 @@ static const mf::MultiFunction *get_multi_function(const bNode &node)
      case NODE_VECTOR_ROTATE_TYPE_EULER_XYZ: {
        if (invert) {
          static auto fn = mf::build::SI3_SO<float3, float3, float3, float3>(
 -            "Rotate Euler", [](const float3 &in, const float3 &center, const float3 &rotation) {
-+            "Rotate Euler Inverted", [](const float3 &in, const float3 &center, const float3 &rotation) {
++            "Rotate Euler Inverted",
++            [](const float3 &in, const float3 &center, const float3 &rotation) {
                return sh_node_vector_rotate_euler(in, center, rotation, true);
              });
          return &fn;

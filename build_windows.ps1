@@ -269,6 +269,8 @@ function Invoke-Test {
   $script:failed = @()
 
   Test-Step 'Add-on' @('--background', '--python-exit-code', '1', '--python', (Join-Path $Repo 'ci\tests\addon.py'))
+  Test-Step 'Automatic' @('--background', '--factory-startup', '--python-exit-code', '1',
+    '--python', (Join-Path $Repo 'ci\tests\automatic_device.py'))
   Test-Step 'OpenGL' $run_all
   if ($env:GITHUB_ACTIONS) {
     # Trình điều khiển Vulkan phần mềm phải đăng ký trong registry, nên chỉ làm trên máy ảo của GitHub.
