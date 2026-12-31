@@ -1,0 +1,9 @@
+So ket qua GPU voi CPU va do toc do. Mat vai phut, dung dong cua so nay.
+[1/3] OpenGL...
+[2/3] Vulkan...
+[3/3] Do toc do...
+
+OpenGL: GPU va CPU cho cung ket qua.
+Vulkan: GPU va CPU cho cung ket qua.
+Chi tiet nam trong file ket-qua-kiem-tra.txt. Neu co loi, hay gui file nay de kiem tra.
+Press any key to continue . . . 

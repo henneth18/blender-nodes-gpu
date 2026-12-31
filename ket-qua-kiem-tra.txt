@@ -1,0 +1,273 @@
+Blender 5.2.6 LTS 7ff2de0bb2c1 | Windows
+===== compare_nodes.py --moderate FunctionNode Switch Conversion
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+FunctionNodeAlignEulerToVector       variants   12  on GPU   12  different    0  max error 4.73e-06 
+FunctionNodeAlignRotationToVector    variants   12  on GPU   12  different    0  max error 5.36e-07 
+FunctionNodeAxesToRotation           variants    9  on GPU    9  different    0  max error 0.00e+00 
+FunctionNodeAxisAngleToRotation      variants    1  on GPU    1  different    0  max error 5.96e-08 
+FunctionNodeBitMath                  variants    6  on GPU    6  different    0  max error 0.00e+00 
+FunctionNodeBooleanMath              variants    9  on GPU    9  different    0  max error 0.00e+00 
+FunctionNodeCombineColor             variants    3  on GPU    3  different    0  max error 2.38e-07 
+FunctionNodeCombineMatrix            variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeCombineTransform         variants    1  on GPU    1  different    0  max error 4.25e-07 
+FunctionNodeCompare                  variants   35  on GPU   23  different    0  max error 0.00e+00 
+FunctionNodeEulerToRotation          variants    1  on GPU    1  different    0  max error 1.79e-07 
+FunctionNodeFloatToInt               variants    4  on GPU    4  different    0  max error 0.00e+00 
+FunctionNodeHashValue                variants    7  on GPU    6  different    0  max error 0.00e+00 {'Constant': 1}
+FunctionNodeIntegerMath              variants   18  on GPU   18  different    0  max error 0.00e+00 
+FunctionNodeInvertMatrix             variants    1  on GPU    1  different    1  max error 4.22e-04 
+FunctionNodeInvertRotation           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeMatrixDeterminant        variants    1  on GPU    1  different    0  max error 1.43e-06 
+FunctionNodeMatrixMultiply           variants    1  on GPU    1  different    0  max error 2.38e-07 
+FunctionNodeMatrixSVD                variants    1  on GPU    1  different    0  max error 1.52e-06 
+FunctionNodeProjectPoint             variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeQuaternionToRotation     variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeRandomValue              variants    4  on GPU    4  different    0  max error 0.00e+00 
+FunctionNodeRotateEuler              variants    4  on GPU    4  different    0  max error 7.99e-06 
+FunctionNodeRotateRotation           variants    2  on GPU    2  different    0  max error 1.19e-07 
+FunctionNodeRotateVector             variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeRotationToAxisAngle      variants    1  on GPU    1  different    0  max error 1.79e-07 
+FunctionNodeRotationToEuler          variants    1  on GPU    1  different    0  max error 5.07e-07 
+FunctionNodeRotationToQuaternion     variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeSeparateColor            variants    3  on GPU    3  different    0  max error 0.00e+00 
+FunctionNodeSeparateMatrix           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeSeparateTransform        variants    1  on GPU    1  different    0  max error 2.98e-07 
+FunctionNodeTransformDirection       variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeTransformPoint           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeTransposeMatrix          variants    1  on GPU    1  different    0  max error 0.00e+00 
+GeometryNodeSwitch                   variants    7  on GPU    7  different    0  max error 0.00e+00 
+GeometryNodeIndexSwitch              variants    7  on GPU    7  different    0  max error 0.00e+00 
+GeometryNodeMenuSwitch               variants   18  on GPU   17  different    0  max error 0.00e+00 
+NodeImplicitConversion               variants    7  on GPU    0  different    0  max error 0.00e+00 
+conversions 30
+TOTAL variants 187, not on GPU 21, outputs with rounding differences 1, wrong 0, 5.0s
+8 s
+===== compare_nodes.py --moderate ShaderNode --exclude Tex
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+ShaderNodeBlackbody                  variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeClamp                      variants    2  on GPU    2  different    0  max error 0.00e+00 
+ShaderNodeCombineXYZ                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeSeparateXYZ                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeFloatCurve                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeRGBCurve                   variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeVectorCurve                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeGamma                      variants    1  on GPU    1  different    0  max error 1.19e-07 
+ShaderNodeMapRange                   variants   16  on GPU   16  different    0  max error 0.00e+00 
+ShaderNodeMath                       variants   82  on GPU   82  different    0  max error 2.38e-07 
+ShaderNodeVectorMath                 variants   30  on GPU   30  different    0  max error 8.58e-07 
+ShaderNodeMix                        variants   84  on GPU   84  different    0  max error 4.74e-07 
+ShaderNodeMixRGB                     variants   76  on GPU   76  different    0  max error 4.74e-07 
+ShaderNodeValToRGB                   variants   13  on GPU   13  different    0  max error 1.79e-07 
+ShaderNodeVectorRotate               variants   10  on GPU   10  different    0  max error 1.91e-06 
+ShaderNodeRadialTiling               variants    2  on GPU    2  different    2  max error 5.50e-01 
+TOTAL variants 322, not on GPU 0, outputs with rounding differences 2, wrong 0, 7.3s
+8 s
+===== compare_nodes.py --moderate Tex --exclude Voronoi
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+ShaderNodeSeparateXYZ                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexBrick                   variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexChecker                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexGabor                   variants    2  on GPU    2  different    1  max error 1.25e-05 
+ShaderNodeTexGradient                variants    7  on GPU    7  different    0  max error 5.96e-08 
+ShaderNodeTexMagic                   variants   11  on GPU   11  different   18  max error 9.89e-01 
+ShaderNodeTexNoise                   variants   40  on GPU   40  different   43  max error 2.84e-04 
+ShaderNodeTexWave                    variants   24  on GPU   24  different    0  max error 8.34e-06 
+ShaderNodeTexWhiteNoise              variants    4  on GPU    4  different    0  max error 0.00e+00 
+TOTAL variants 91, not on GPU 0, outputs with rounding differences 62, wrong 0, 35.2s
+38 s
+===== compare_nodes.py --moderate Voronoi
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+ShaderNodeTexVoronoi                 variants  112  on GPU  112  different   75  max error 1.05e-03 
+TOTAL variants 112, not on GPU 0, outputs with rounding differences 75, wrong 0, 39.1s
+41 s
+===== compare_sampling.py
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+TOTAL 236 failed 0 []
+18 s
+===== compare_geometry.py
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+TOTAL 120 with fields 66 used GPU 65 failed []
+22 s
+===== compare_assets.py
+GPU: OPENGL | llvmpipe (LLVM 23.1.8, 256 bits) | 4.6 (Core Profile) Mesa 26.3.3 (git-d49ebef131)
+ok   Smooth by Angle                    GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'mesh': 8100}   
+ok   Scatter on Surface                 GPU   4x CPU   0x  shaders   4  max difference 3.6e-07  {'mesh': 8100, 'instances': 20002}   
+ok   Randomize Transforms               GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   
+ok   Instance on Elements               GPU   3x CPU   0x  shaders   3  max difference 2.9e-08  {'mesh': 8100, 'instances': 7921}   
+ok   Geometry Input                     GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100, 'instances': 1}   
+ok   Curve to Tube                      GPU   7x CPU   0x  shaders   4  max difference 0.0e+00  {'mesh': 143520}   
+ok   Capture Rest Geometry              GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'mesh': 8100}   
+ok   Array                              GPU   9x CPU   0x  shaders   4  max difference 3.6e-07  {'mesh': 0, 'instances': 12000}   ['Input geometry has unsupported type: Mesh']
+ok   Hair Dynamics                      GPU  28x CPU   0x  shaders   4  max difference 6.0e-08  {'curves': 22500}   
+ok   Collider                           GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   
+ok   Cloth Dynamics (Experimental)      GPU   8x CPU   0x  shaders   2  max difference 0.0e+00  {'mesh': 8100}   
+ok   Trim Hair Curves                   GPU   3x CPU   0x  shaders   3  max difference 0.0e+00  {'curves': 22500}   
+ok   Straighten Hair Curves             GPU   8x CPU   0x  shaders   7  max difference 0.0e+00  {'curves': 22500}   
+ok   Smooth Hair Curves                 GPU  11x CPU   0x  shaders   3  max difference 0.0e+00  {'curves': 22500}   
+ok   Shrinkwrap Hair Curves             GPU   5x CPU   0x  shaders   4  max difference 0.0e+00  {'curves': 22500}   
+ok   Set Hair Curve Profile             GPU   1x CPU   0x  shaders   1  max difference 9.3e-10  {'curves': 22500}   
+ok   Rotate Hair Curves                 GPU   3x CPU   0x  shaders   2  max difference 1.2e-07  {'curves': 22500}   
+ok   Roll Hair Curves                   GPU  14x CPU   0x  shaders   8  max difference 9.8e-07  {'curves': 42500}   
+ok   Restore Curve Segment Length       GPU   6x CPU   0x  shaders   2  max difference 0.0e+00  {'curves': 22500}   
+ok   Redistribute Curve Points          GPU   2x CPU   0x  shaders   0  max difference 0.0e+00  {'curves': 22500}   
+ok   Interpolate Hair Curves            GPU   7x CPU   0x  shaders   5  max difference 0.0e+00  {'curves': 1647}   
+ok   Hair Curves Noise                  GPU   9x CPU   0x  shaders   3  max difference 1.2e-07  {'curves': 22500}   
+ok   Generate Hair Curves               GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   ["Missing rest geometry on surface. Use 'Capture Rest Geometry' or enable 'Add Rest Position'."]
+ok   Frizz Hair Curves                  GPU   6x CPU   0x  shaders   1  max difference 1.2e-07  {'curves': 22500}   
+ok   Duplicate Hair Curves              GPU   4x CPU   0x  shaders   3  max difference 1.2e-07  {'curves': 247500}   
+ok   Displace Hair Curves               GPU   2x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Curl Hair Curves                   GPU  16x CPU   0x  shaders   8  max difference 1.2e-07  {'curves': 42500}   
+ok   Create Guide Index Map             GPU   8x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Clump Hair Curves                  GPU  10x CPU   0x  shaders   2  max difference 9.7e-08  {'curves': 22500}   
+ok   Braid Hair Curves                  GPU  22x CPU   0x  shaders  10  max difference 3.7e-02  {'curves': 42500}  380 elements differ, 4578 after a tiny change on the CPU: curves.position: 380/42500 max 0.037 
+ok   Blend Hair Curves                  GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Attach Hair Curves to Surface      GPU   6x CPU   0x  shaders   4  max difference 0.0e+00  {'curves': 22500}   
+TOTAL 32 node groups, used GPU 28 failed 0 []
+6 s
+RESULT OK
+Blender 5.2.6 LTS (hash 7ff2de0bb2c1 built 2026-12-31 17:08:33)
+Blender 5.2.6 LTS 7ff2de0bb2c1 | Windows --gpu-backend vulkan
+===== compare_nodes.py --moderate FunctionNode Switch Conversion
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+FunctionNodeAlignEulerToVector       variants   12  on GPU   12  different    0  max error 5.97e-06 
+FunctionNodeAlignRotationToVector    variants   12  on GPU   12  different    0  max error 5.36e-07 
+FunctionNodeAxesToRotation           variants    9  on GPU    9  different    0  max error 0.00e+00 
+FunctionNodeAxisAngleToRotation      variants    1  on GPU    1  different    0  max error 5.96e-08 
+FunctionNodeBitMath                  variants    6  on GPU    6  different    0  max error 0.00e+00 
+FunctionNodeBooleanMath              variants    9  on GPU    9  different    0  max error 0.00e+00 
+FunctionNodeCombineColor             variants    3  on GPU    3  different    0  max error 2.38e-07 
+FunctionNodeCombineMatrix            variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeCombineTransform         variants    1  on GPU    1  different    0  max error 4.25e-07 
+FunctionNodeCompare                  variants   35  on GPU   23  different    0  max error 0.00e+00 
+FunctionNodeEulerToRotation          variants    1  on GPU    1  different    0  max error 1.79e-07 
+FunctionNodeFloatToInt               variants    4  on GPU    4  different    0  max error 0.00e+00 
+FunctionNodeHashValue                variants    7  on GPU    6  different    0  max error 0.00e+00 {'Constant': 1}
+FunctionNodeIntegerMath              variants   18  on GPU   18  different    0  max error 0.00e+00 
+FunctionNodeInvertMatrix             variants    1  on GPU    1  different    1  max error 4.22e-04 
+FunctionNodeInvertRotation           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeMatrixDeterminant        variants    1  on GPU    1  different    0  max error 1.43e-06 
+FunctionNodeMatrixMultiply           variants    1  on GPU    1  different    0  max error 9.24e-07 
+FunctionNodeMatrixSVD                variants    1  on GPU    1  different    0  max error 1.52e-06 
+FunctionNodeProjectPoint             variants    1  on GPU    1  different    1  max error 8.41e-05 
+FunctionNodeQuaternionToRotation     variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeRandomValue              variants    4  on GPU    4  different    0  max error 0.00e+00 
+FunctionNodeRotateEuler              variants    4  on GPU    4  different    0  max error 4.76e-06 
+FunctionNodeRotateRotation           variants    2  on GPU    2  different    0  max error 1.19e-07 
+FunctionNodeRotateVector             variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeRotationToAxisAngle      variants    1  on GPU    1  different    0  max error 1.79e-07 
+FunctionNodeRotationToEuler          variants    1  on GPU    1  different    0  max error 5.07e-07 
+FunctionNodeRotationToQuaternion     variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeSeparateColor            variants    3  on GPU    3  different    0  max error 5.96e-08 
+FunctionNodeSeparateMatrix           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeSeparateTransform        variants    1  on GPU    1  different    0  max error 2.09e-07 
+FunctionNodeTransformDirection       variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeTransformPoint           variants    1  on GPU    1  different    0  max error 0.00e+00 
+FunctionNodeTransposeMatrix          variants    1  on GPU    1  different    0  max error 0.00e+00 
+GeometryNodeSwitch                   variants    7  on GPU    7  different    0  max error 0.00e+00 
+GeometryNodeIndexSwitch              variants    7  on GPU    7  different    0  max error 0.00e+00 
+GeometryNodeMenuSwitch               variants   18  on GPU   17  different    0  max error 0.00e+00 
+NodeImplicitConversion               variants    7  on GPU    0  different    0  max error 0.00e+00 
+conversions 30
+TOTAL variants 187, not on GPU 21, outputs with rounding differences 2, wrong 0, 20.0s
+21 s
+===== compare_nodes.py --moderate ShaderNode --exclude Tex
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+ShaderNodeBlackbody                  variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeClamp                      variants    2  on GPU    2  different    0  max error 0.00e+00 
+ShaderNodeCombineXYZ                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeSeparateXYZ                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeFloatCurve                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeRGBCurve                   variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeVectorCurve                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeGamma                      variants    1  on GPU    1  different    0  max error 1.19e-07 
+ShaderNodeMapRange                   variants   16  on GPU   16  different    0  max error 0.00e+00 
+ShaderNodeMath                       variants   82  on GPU   82  different    0  max error 2.25e-07 
+ShaderNodeVectorMath                 variants   30  on GPU   30  different    0  max error 8.58e-07 
+ShaderNodeMix                        variants   84  on GPU   84  different    0  max error 4.74e-07 
+ShaderNodeMixRGB                     variants   76  on GPU   76  different    0  max error 4.74e-07 
+ShaderNodeValToRGB                   variants   13  on GPU   13  different    0  max error 1.07e-06 
+ShaderNodeVectorRotate               variants   10  on GPU   10  different    0  max error 1.43e-06 
+ShaderNodeRadialTiling               variants    2  on GPU    2  different    2  max error 5.50e-01 
+TOTAL variants 322, not on GPU 0, outputs with rounding differences 2, wrong 0, 29.0s
+30 s
+===== compare_nodes.py --moderate Tex --exclude Voronoi
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+ShaderNodeSeparateXYZ                variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexBrick                   variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexChecker                 variants    1  on GPU    1  different    0  max error 0.00e+00 
+ShaderNodeTexGabor                   variants    2  on GPU    2  different    0  max error 7.45e-06 
+ShaderNodeTexGradient                variants    7  on GPU    7  different    0  max error 8.94e-08 
+ShaderNodeTexMagic                   variants   11  on GPU   11  different   15  max error 7.66e-01 
+ShaderNodeTexNoise                   variants   40  on GPU   40  different   43  max error 2.84e-04 
+ShaderNodeTexWave                    variants   24  on GPU   24  different    0  max error 8.34e-06 
+ShaderNodeTexWhiteNoise              variants    4  on GPU    4  different    0  max error 0.00e+00 
+TOTAL variants 91, not on GPU 0, outputs with rounding differences 58, wrong 0, 64.3s
+65 s
+===== compare_nodes.py --moderate Voronoi
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+ShaderNodeTexVoronoi                 variants  112  on GPU  112  different   29  max error 8.10e-03 
+TOTAL variants 112, not on GPU 0, outputs with rounding differences 29, wrong 0, 82.9s
+84 s
+===== compare_sampling.py
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+TOTAL 236 failed 0 []
+40 s
+===== compare_geometry.py
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+TOTAL 120 with fields 66 used GPU 65 failed []
+27 s
+===== compare_assets.py
+GPU: VULKAN | llvmpipe (LLVM 23.1.8, 256 bits) | llvmpipe Mesa 26.3.3 (git-d49ebef131) (LLVM 23.1.8)
+ok   Smooth by Angle                    GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'mesh': 8100}   
+ok   Scatter on Surface                 GPU   4x CPU   0x  shaders   4  max difference 2.1e-07  {'mesh': 8100, 'instances': 20002}   
+ok   Randomize Transforms               GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   
+ok   Instance on Elements               GPU   3x CPU   0x  shaders   3  max difference 2.9e-08  {'mesh': 8100, 'instances': 7921}   
+ok   Geometry Input                     GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100, 'instances': 1}   
+ok   Curve to Tube                      GPU   7x CPU   0x  shaders   4  max difference 0.0e+00  {'mesh': 143520}   
+ok   Capture Rest Geometry              GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'mesh': 8100}   
+ok   Array                              GPU   9x CPU   0x  shaders   4  max difference 1.8e-07  {'mesh': 0, 'instances': 12000}   ['Input geometry has unsupported type: Mesh']
+ok   Hair Dynamics                      GPU  28x CPU   0x  shaders   4  max difference 6.0e-08  {'curves': 22500}   
+ok   Collider                           GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   
+ok   Cloth Dynamics (Experimental)      GPU   8x CPU   0x  shaders   2  max difference 0.0e+00  {'mesh': 8100}   
+ok   Trim Hair Curves                   GPU   3x CPU   0x  shaders   3  max difference 0.0e+00  {'curves': 22500}   
+ok   Straighten Hair Curves             GPU   8x CPU   0x  shaders   7  max difference 1.2e-07  {'curves': 22500}   
+ok   Smooth Hair Curves                 GPU  11x CPU   0x  shaders   3  max difference 1.2e-07  {'curves': 22500}   
+ok   Shrinkwrap Hair Curves             GPU   5x CPU   0x  shaders   4  max difference 0.0e+00  {'curves': 22500}   
+ok   Set Hair Curve Profile             GPU   1x CPU   0x  shaders   1  max difference 9.3e-10  {'curves': 22500}   
+ok   Rotate Hair Curves                 GPU   3x CPU   0x  shaders   2  max difference 1.2e-07  {'curves': 22500}   
+ok   Roll Hair Curves                   GPU  14x CPU   0x  shaders   8  max difference 5.7e-07  {'curves': 42500}   
+ok   Restore Curve Segment Length       GPU   6x CPU   0x  shaders   2  max difference 0.0e+00  {'curves': 22500}   
+ok   Redistribute Curve Points          GPU   2x CPU   0x  shaders   0  max difference 0.0e+00  {'curves': 22500}   
+ok   Interpolate Hair Curves            GPU   7x CPU   0x  shaders   5  max difference 0.0e+00  {'curves': 1647}   
+ok   Hair Curves Noise                  GPU   9x CPU   0x  shaders   3  max difference 1.2e-07  {'curves': 22500}   
+ok   Generate Hair Curves               GPU   0x CPU   0x  shaders   0  max difference 0.0e+00  {'mesh': 8100}   ["Missing rest geometry on surface. Use 'Capture Rest Geometry' or enable 'Add Rest Position'."]
+ok   Frizz Hair Curves                  GPU   6x CPU   0x  shaders   1  max difference 1.2e-07  {'curves': 22500}   
+ok   Duplicate Hair Curves              GPU   4x CPU   0x  shaders   3  max difference 1.2e-07  {'curves': 247500}   
+ok   Displace Hair Curves               GPU   2x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Curl Hair Curves                   GPU  16x CPU   0x  shaders   8  max difference 3.6e-07  {'curves': 42500}   
+ok   Create Guide Index Map             GPU   8x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Clump Hair Curves                  GPU  10x CPU   0x  shaders   2  max difference 9.7e-08  {'curves': 22500}   
+ok   Braid Hair Curves                  GPU  22x CPU   0x  shaders  10  max difference 3.7e-02  {'curves': 42500}  380 elements differ, 4578 after a tiny change on the CPU: curves.position: 380/42500 max 0.037 
+ok   Blend Hair Curves                  GPU   1x CPU   0x  shaders   1  max difference 0.0e+00  {'curves': 22500}   
+ok   Attach Hair Curves to Surface      GPU   6x CPU   0x  shaders   4  max difference 0.0e+00  {'curves': 22500}   
+TOTAL 32 node groups, used GPU 28 failed 0 []
+12 s
+RESULT OK
+Blender 5.2.6 LTS (hash 7ff2de0bb2c1 built 2026-12-31 17:08:33)
+Blender 5.2.6 LTS
+llvmpipe (LLVM 23.1.8, 256 bits), OPENGL
+
+Bài đo                                  Số điểm   CPU (ms)   GPU (ms)    CPU / GPU
+Noise, Detail 2                         1000000      130.1       22.1         5.9x
+Noise, Detail 10                        1000000      288.5       54.9         5.3x
+Voronoi Smooth F1                       1000000      483.1      108.9         4.4x
+20 node Math                            1000000       27.8       19.0         1.5x
+Geometry Proximity, 131072 mặt          1000000     1495.2     8860.1         0.2x
+Blur Attribute, 50 lần                  1000000      267.9      197.4         1.4x
+
+Thời gian là của cả modifier, gồm cả chép mesh và chuyển dữ liệu giữa CPU và GPU.
+CPU / GPU lớn hơn 1 là GPU nhanh hơn. Chế độ Tự động sẽ tự chọn bên nhanh hơn.
+
+Blender 5.2.6 LTS (hash 7ff2de0bb2c1 built 2026-12-31 17:08:33)
+
+Blender quit

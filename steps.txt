@@ -1,0 +1,155 @@
+Gói tải về:
+  blender-5.2.6-gpu
+Thư mục: C:\w\Tải xuống của tôi (1)\blender-5.2.6-gpu
+  5.2
+  blender.crt
+  blender.shared
+  gpu-tests
+  license
+  portable
+  blender_cpu_check.dll
+  blender_cpu_check.lib
+  blender_debug_cycles.cmd
+  blender_debug_gpu_glitchworkaround.cmd
+  blender_debug_gpu.cmd
+  blender_debug_log.cmd
+  blender_factory_startup_vulkan.cmd
+  blender_factory_startup.cmd
+  blender_oculus.cmd
+  blender_startup_opengl.cmd
+  blender_startup_vulkan.cmd
+  blender_system_info.cmd
+  blender-launcher.exe
+  blender.exe
+  blender.pdb
+  BlendThumb.dll
+  BlendThumb.lib
+  copyright.txt
+  cycles_kernel_oneapi_aot.dll
+  HUONG-DAN.txt
+  KIEM-TRA-GPU.bat
+  oculus.json
+  python3.dll
+  python313.dll
+  readme.html
+  ucrtbase.dll
+=== Tính năng khi biên dịch, so với bản chính thức
+gốc: OPTIONS [('alembic', True), ('audaspace', True), ('bullet', True), ('codec_avi', False), ('codec_ffmpeg', True), ('codec_sndfile', True), ('compositor_cpu', True), ('coreaudio', False), ('cycles', True), ('cycles_osl', True), ('experimental_features', False), ('fluid', True), ('freestyle', True), ('haru', True), ('image_cineon', True), ('image_dds', True), ('image_hdr', True), ('image_openexr', True), ('image_openjpeg', True), ('image_tiff', True), ('image_webp', True), ('input_ndof', True), ('international', True), ('io_fbx', True), ('io_gpencil', True), ('io_ply', True), ('io_stl', True), ('io_wavefront_obj', True), ('jack', False), ('libmv', True), ('mod_oceansim', True), ('mod_remesh', True), ('openal', True), ('opencolorio', True), ('openmp', False), ('opensubdiv', True), ('openvdb', True), ('potrace', True), ('pugixml', True), ('pulseaudio', False), ('sdl', False), ('usd', True), ('wasapi', True), ('xr_openxr', True)]
+gốc: LIBRARY alembic  1,  8,  3
+gốc: LIBRARY ffmpeg None
+gốc: LIBRARY ocio  2,  5,  0
+gốc: LIBRARY oiio  3,  1, 13
+gốc: LIBRARY opensubdiv  3,  7,  0
+gốc: LIBRARY openvdb 13,  0,  0
+gốc: LIBRARY sdl Unknown
+gốc: LIBRARY usd  0, 26,  3
+gốc: CYCLES {'with_debug': False, 'with_embree': True, 'with_embree_gpu': True, 'with_openimagedenoise': True, 'with_osl': True, 'with_path_guiding': True}
+gốc: CYCLES_DEVICE_TYPES (True, True, True, False, True, True)
+KHÁC => CYCLES {'with_debug': False, 'with_embree': True, 'with_embree_gpu': False, 'with_openimagedenoise': True, 'with_osl': True, 'with_path_guiding': True}
+KHÁC => CYCLES_DEVICE_TYPES (True, True, False, False, False, False)
+KHÁC <= CYCLES {'with_debug': False, 'with_embree': True, 'with_embree_gpu': True, 'with_openimagedenoise': True, 'with_osl': True, 'with_path_guiding': True}
+KHÁC <= CYCLES_DEVICE_TYPES (True, True, True, False, True, True)
+=== Báo cáo khi Blender tắt đột ngột
+blender.pdb 72 MB
+exit code -1073741819
+Error   : EXCEPTION_ACCESS_VIOLATION
+Address : 0x00007FFF8610EF59
+Blender 5.2.6 LTS (hash 7ff2de0bb2c1 built 2026-12-31 17:08:33)
+Module  : python313.dll
+Thread  : 00001acc
+# Blender 5.2.6, Commit date: 2026-12-14 20:54, Hash 7ff2de0bb2c1
+
+# backtrace
+Exception Record:
+
+ExceptionCode         : EXCEPTION_ACCESS_VIOLATION (0xc0000005)
+Exception Address     : 0x00007FFF8610EF59
+Exception Module      : python313.dll
+Exception Flags       : 0x00000000
+Exception Parameters  : 0x2
+	Parameters[0] (action)  : 0x0000000000000000 (read)
+	Parameters[1] (address) : 0x0000000000000000
+
+
+Stack trace:
+python313.dll       :0x00007FFF860F1EB0  PyUnstable_AtExit
+python313.dll       :0x00007FFF8621E840  PyCFunction_GetFlags
+python313.dll       :0x00007FFF861C3080  PyBytes_Repeat
+python313.dll       :0x00007FFF861C3B90  PyObject_Vectorcall
+python313.dll       :0x00007FFF8634C5A0  PyEval_EvalFrameDefault
+python313.dll       :0x00007FFF8634C330  PyEval_EvalCode
+python313.dll       :0x00007FFF86408130  PyRun_FileExFlags
+python313.dll       :0x00007FFF86408130  PyRun_FileExFlags
+python313.dll       :0x00007FFF86407EA0  PyErr_DisplayException
+python313.dll       :0x00007FFF86407FF0  PyRun_StringFlags
+blender.exe         :0x00007FF7A8577240  blender::BPY_run_string_eval
+blender.exe         :0x00007FF7A8102D30  aud::SawtoothReader::getLength
+blender.exe         :0x00007FF7A8480620  blender::BLI_args_parse
+blender.exe         :0x00007FF7A8101030  main
+blender.exe         :0x00007FF7ACD21610  Symbols not available
+
+
+Loaded Modules :
+0x00007FF7A8100000 5.2.6.0              blender.exe C:\w\Tải xuống của tôi (1)\blender-5.2.6-gpu\blen 
+0x00007FFFC2620000 10.0.20348.6016      ntdll.dll  
+0x00007FFFC13F0000 10.0.20348.6016      KERNEL32.DLL  
+0x00007FFFBFCF0000 10.0.20348.6016      KERNELBASE.dll  
+0x00007FFFC1C90000 10.0.20348.6016      SHELL32.dll  
+0x00007FFFA3730000                      blender_cpu_check.dll  
+0x00007FFFC0300000 10.0.20348.6016      msvcp_win.dll  
+0x00007FFF9A2F0000 2022.3.0.0           tbbmalloc.dll  
+0x00007FFFC0420000 10.0.20348.6016      ucrtbase.dll  
+0x00007FFFC1AE0000 10.0.20348.5756      USER32.dll  
+0x00007FFFC02D0000 10.0.20348.6016      win32u.dll  
+0x00007FFFC2470000 10.0.20348.5256      GDI32.dll  
+0x00007FFF9BF10000 14.44.35211.0        VCRUNTIME140.dll  
+0x00007FFFA2280000 14.44.35211.0        VCRUNTIME140_1.dll  
+0x00007FFF9A260000 14.44.35211.0        MSVCP140.dll  
+0x00007FFFC0070000 10.0.20348.5866      gdi32full.dll  
+0x00007FFFC0C90000 10.0.20348.6016      ole32.dll  
+0x00007FFFC0920000 10.0.20348.6016      combase.dll  
+0x00007FFF99940000                      gmp-10.dll  
+0x00007FFFA2050000 2022.3.0.0           tbbmalloc_proxy.dll  
+0x00007FFFC12D0000 10.0.20348.6016      RPCRT4.dll  
+0x00007FFF990F0000 3.1.13.0             OpenImageIO_Util.dll  
+=== Mở Blender, first
+00:06.297  cycles           | WARNING CUEW initialization failed: Error opening the library
+Blender 5.2.6 LTS config: C:\w\Tải xuống của tôi (1)\blender-5.2.6-gpu\portable\config
+device before: AUTO
+Info: Mọi thiết lập đã dùng GPU từ trước
+tree in the editor: <bpy_struct, GeometryNodeTree("Test") at 0x0000019170056508>
+saved window.png
+saved preferences.png
+00:37.828  blend            | Writing user preferences: "C:\w\Tải xuống của tôi (1)\blender-5.2.6-gpu\portable\config\userpref.blend" 
+Info: Preferences saved
+Info: Saved as "test.blend"
+USER STEPS first OK
+00:48.453  blend            | Saved session recovery to "C:\Users\RUNNER~1\AppData\Local\Temp\quit.blend"
+
+Blender quit
+exit code 0
+=== Mở Blender, second
+00:05.141  blend            | Read blend: "C:\w\logs\test.blend"
+addon enabled after restart: True
+device: AUTO subdivision on GPU: True
+pause option after opening the file: True
+USER STEPS second OK
+00:05.547  cycles           | WARNING CUEW initialization failed: Error opening the library
+00:09.297  blend            | Saved session recovery to "C:\Users\RUNNER~1\AppData\Local\Temp\quit.blend"
+
+Blender quit
+exit code 0
+=== Thư mục portable
+  \portable\config\platform_support.txt 99
+  \portable\config\userpref.blend 182084
+  \portable\scripts\addons\gpu_nodes_helper\__init__.py 12658
+  \portable\scripts\addons\gpu_nodes_helper\benchmark.py 8240
+  \portable\scripts\addons\gpu_nodes_helper\blender_manifest.toml 385
+  \portable\scripts\addons\gpu_nodes_helper\gpu_settings.py 5410
+  \portable\scripts\addons\gpu_nodes_helper\node_support.json 33194
+  \portable\scripts\addons\gpu_nodes_helper\node_support.py 2311
+  \portable\scripts\addons\gpu_nodes_helper\slow_nodes.py 1826
+  \portable\scripts\addons\gpu_nodes_helper\subdivision.py 2317
+=== KIEM-TRA-GPU.bat
+xong: True, mã 0, 474 giây
+notepad: ket-qua-kiem-tra - Notepad
