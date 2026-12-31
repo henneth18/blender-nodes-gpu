@@ -22,6 +22,7 @@ Chạy `KIEM-TRA-GPU.bat` trong thư mục đã giải nén. File này so kết 
 - Chế độ **Automatic** đo thời gian của cả hai bên rồi dùng bên nhanh hơn. Dưới 8192 phần tử hoặc phép tính quá nhẹ thì CPU luôn nhanh hơn vì không phải chuyển dữ liệu.
 - Automatic không đổi qua lại giữa hai bên, và khi render thì chọn xong ngay từ khung hình đầu, để ảnh động không bị nháy vì sai số làm tròn.
 - Shader không biên dịch được hoặc GPU không trả kết quả thì CPU tính thay.
+- **Chia nhỏ mesh** (modifier Subdivision Surface, node Subdivision Surface và Subdivide Mesh): khi là bước cuối cùng, GPU chia nhỏ lúc vẽ viewport. Khi phía sau còn bước khác thì bước đó cần mesh thật, nên CPU chia một lần rồi dùng lại cho tới khi mesh đầu vào thay đổi. Blender gốc chia lại ở mỗi khung hình.
 - Chọn thiết bị ở **Preferences > Viewport > Geometry Nodes > Device**.
 - Add-on GPU Nodes Helper có sẵn trong bản đóng gói: tab **GPU** trong Geometry Node Editor cho biết node đang chọn chạy ở đâu và đếm số node của cả cây.
 - Khi chạy nền (`blender -b`), Blender chỉ dùng GPU nếu có thứ khác đã khởi động nó, ví dụ EEVEE hoặc `gpu.init()`.

@@ -5,6 +5,7 @@ Patch for Blender 5.2.6 LTS.
 - Multi-functions can provide GLSL code. A field tree is turned into a compute shader.
 - Falls back to the CPU when a function is not supported or when that is faster.
 - The Subdivision Surface node can leave the subdivision to the GPU while drawing.
+- Subdivided meshes are only computed again when the original mesh changes.
 - New option: Preferences > Viewport > Geometry Nodes > Device.
 
 SPDX-License-Identifier: GPL-2.0-or-later
@@ -215,6 +216,45 @@ index 00000000..64608e84
 +void reset_statistics();
 +
 +}  // namespace blender::bke::multi_function_gpu
+diff --git a/source/blender/blenkernel/BKE_subdiv_mesh.hh b/source/blender/blenkernel/BKE_subdiv_mesh.hh
+index 992be2e4..fb20bb2e 100644
+--- a/source/blender/blenkernel/BKE_subdiv_mesh.hh
++++ b/source/blender/blenkernel/BKE_subdiv_mesh.hh
+@@ -8,6 +8,7 @@
+ 
+ #pragma once
+ 
++#include "BLI_function_ref.hh"
+ #include "BLI_math_vector_types.hh"
+ #include "BLI_offset_indices.hh"
+ 
+@@ -17,6 +18,7 @@ struct Mesh;
+ 
+ namespace bke::subdiv {
+ 
++struct Settings;
+ struct Subdiv;
+ 
+ struct ToMeshSettings {
+@@ -35,6 +37,18 @@ struct ToMeshSettings {
+ /** Create real hi-res mesh from subdivision, all geometry is "real". */
+ Mesh *subdiv_to_mesh(Subdiv *subdiv, const ToMeshSettings *settings, const Mesh *coarse_mesh);
+ 
++/**
++ * Avoids subdividing the same mesh again and again.
++ *
++ * \param coarse_mesh: The result only depends on this mesh and the settings.
++ * \param compute_fn: Does the subdivision. It is only called when the result is not known yet.
++ * \return A new mesh or null when `compute_fn` returned null.
++ */
++Mesh *subdiv_to_mesh_with_cache(const Settings &settings,
++                                const ToMeshSettings &mesh_settings,
++                                const Mesh &coarse_mesh,
++                                FunctionRef<Mesh *()> compute_fn);
++
+ /**
+  * Interpolate a position along the `coarse_edge` at the relative `u` coordinate.
+  * If `is_simple` is false, this will perform a B-Spline interpolation using the edge neighbors,
 diff --git a/source/blender/blenkernel/BKE_subdiv_modifier.hh b/source/blender/blenkernel/BKE_subdiv_modifier.hh
 index 83be7601..0ed3264a 100644
 --- a/source/blender/blenkernel/BKE_subdiv_modifier.hh
@@ -232,7 +272,7 @@ index 83be7601..0ed3264a 100644
                                                    const Mesh *mesh);
  bool BKE_subsurf_modifier_has_split_normals(const SubsurfModifierData *smd, const Mesh *mesh);
 diff --git a/source/blender/blenkernel/CMakeLists.txt b/source/blender/blenkernel/CMakeLists.txt
-index 48c36ac6..166e5679 100644
+index 48c36ac6..58363d35 100644
 --- a/source/blender/blenkernel/CMakeLists.txt
 +++ b/source/blender/blenkernel/CMakeLists.txt
 @@ -4,6 +4,7 @@
@@ -259,7 +299,15 @@ index 48c36ac6..166e5679 100644
    intern/multires.cc
    intern/multires_reshape.cc
    intern/multires_reshape_apply_base.cc
-@@ -356,6 +359,7 @@ set(SRC
+@@ -282,6 +285,7 @@ set(SRC
+   intern/subdiv_eval.cc
+   intern/subdiv_foreach.cc
+   intern/subdiv_mesh.cc
++  intern/subdiv_mesh_cache.cc
+   intern/subdiv_modifier.cc
+   intern/subdiv_stats.cc
+   intern/subdiv_topology.cc
+@@ -356,6 +360,7 @@ set(SRC
    BKE_bpath.hh
    BKE_brush.hh
    BKE_bvhutils.hh
@@ -267,7 +315,7 @@ index 48c36ac6..166e5679 100644
    BKE_cachefile.hh
    BKE_callbacks.hh
    BKE_camera.h
-@@ -467,6 +471,7 @@ set(SRC
+@@ -467,6 +472,7 @@ set(SRC
    BKE_mesh_wrapper.hh
    BKE_modifier.hh
    BKE_movieclip.hh
@@ -959,6 +1007,69 @@ index c76b52b1..9dd59137 100644
  void BaryWeightSampleFn::hash_unique(UniqueHashBytes &hash) const
  {
    static constexpr int8_t id = 0;
+diff --git a/source/blender/blenkernel/intern/mesh_wrapper.cc b/source/blender/blenkernel/intern/mesh_wrapper.cc
+index ae109e86..1491a9a2 100644
+--- a/source/blender/blenkernel/intern/mesh_wrapper.cc
++++ b/source/blender/blenkernel/intern/mesh_wrapper.cc
+@@ -329,13 +329,6 @@ static Mesh *mesh_wrapper_ensure_subdivision(Mesh *mesh)
+     return mesh;
+   }
+ 
+-  subdiv::Subdiv *subdiv = BKE_subsurf_modifier_subdiv_descriptor_ensure(
+-      runtime_data, mesh, false);
+-  if (subdiv == nullptr) {
+-    /* Happens on bad topology, but also on empty input mesh. */
+-    mesh->runtime->wrapper_type = ME_WRAPPER_TYPE_SUBD;
+-    return mesh;
+-  }
+   const bool use_clnors = runtime_data->use_loop_normals;
+   if (use_clnors) {
+     /* If custom normals are present and the option is turned on calculate the split
+@@ -345,19 +338,31 @@ static Mesh *mesh_wrapper_ensure_subdivision(Mesh *mesh)
+     memcpy(data, mesh->corner_normals().data(), mesh->corner_normals().size_in_bytes());
+   }
+ 
+-  Mesh *subdiv_mesh = subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
+-
+-  if (use_clnors) {
+-    mesh_set_custom_normals_normalized(
+-        *subdiv_mesh,
+-        {static_cast<float3 *>(CustomData_get_layer_for_write(
+-             &subdiv_mesh->corner_data, CD_NORMAL, subdiv_mesh->corners_num)),
+-         subdiv_mesh->corners_num});
+-    CustomData_free_layers(&subdiv_mesh->corner_data, CD_NORMAL);
+-  }
+-
+-  if (!ELEM(subdiv, runtime_data->subdiv_cpu, runtime_data->subdiv_gpu)) {
+-    subdiv::free(subdiv);
++  Mesh *subdiv_mesh = subdiv::subdiv_to_mesh_with_cache(
++      runtime_data->settings, mesh_settings, *mesh, [&]() -> Mesh * {
++        subdiv::Subdiv *subdiv = BKE_subsurf_modifier_subdiv_descriptor_ensure(
++            runtime_data, mesh, false);
++        if (subdiv == nullptr) {
++          return nullptr;
++        }
++        Mesh *result = subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
++        if (result && use_clnors) {
++          mesh_set_custom_normals_normalized(
++              *result,
++              {static_cast<float3 *>(CustomData_get_layer_for_write(
++                   &result->corner_data, CD_NORMAL, result->corners_num)),
++               result->corners_num});
++          CustomData_free_layers(&result->corner_data, CD_NORMAL);
++        }
++        return result;
++      });
++  if (subdiv_mesh == nullptr) {
++    /* Happens on bad topology, but also on empty input mesh. */
++    if (use_clnors) {
++      CustomData_free_layers(&mesh->corner_data, CD_NORMAL);
++    }
++    mesh->runtime->wrapper_type = ME_WRAPPER_TYPE_SUBD;
++    return mesh;
+   }
+ 
+   if (subdiv_mesh != mesh) {
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
 index 00000000..356aa284
@@ -2433,6 +2544,322 @@ index 00000000..356aa284
 +/** \} */
 +
 +}  // namespace blender::bke::multi_function_gpu
+diff --git a/source/blender/blenkernel/intern/subdiv_mesh_cache.cc b/source/blender/blenkernel/intern/subdiv_mesh_cache.cc
+new file mode 100644
+index 00000000..4dfdc490
+--- /dev/null
++++ b/source/blender/blenkernel/intern/subdiv_mesh_cache.cc
+@@ -0,0 +1,310 @@
++/* SPDX-FileCopyrightText: 2026 Blender Authors
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later */
++
++/** \file
++ * \ingroup bke
++ *
++ * Keeps subdivided meshes in memory so that they don't have to be computed again when nothing has
++ * changed. That is common because all modifiers and nodes of an object are evaluated again when
++ * something that comes after the subdivision is animated.
++ */
++
++#include <array>
++#include <mutex>
++
++#include <xxhash.h>
++
++#include "DNA_mesh_types.h"
++#include "DNA_meshdata_types.h"
++#include "DNA_object_types.h"
++
++#include "BLI_array.hh"
++#include "BLI_generic_key.hh"
++#include "BLI_listbase.h"
++#include "BLI_math_base.h"
++#include "BLI_memory_cache.hh"
++#include "BLI_memory_counter.hh"
++#include "BLI_mutex.hh"
++#include "BLI_task.hh"
++#include "BLI_unique_hash.hh"
++
++#include "BKE_attribute.hh"
++#include "BKE_attribute_legacy_convert.hh"
++#include "BKE_attribute_storage.hh"
++#include "BKE_customdata.hh"
++#include "BKE_lib_id.hh"
++#include "BKE_mesh.hh"
++#include "BKE_mesh_types.hh"
++#include "BKE_subdiv.hh"
++#include "BKE_subdiv_mesh.hh"
++
++namespace blender::bke::subdiv {
++
++/** Smaller meshes are computed so quickly that it's not worth it to use a cache. */
++static constexpr int64_t min_faces_num = 4096;
++
++/* -------------------------------------------------------------------- */
++/** \name Key
++ * \{ */
++
++class SubdividedMeshKey final : public GenericKey {
++ public:
++  UniqueHash value;
++
++  SubdividedMeshKey(const UniqueHash &value) : value(value) {}
++
++  uint64_t hash() const override
++  {
++    return this->value.hash();
++  }
++
++  bool equal_to(const GenericKey &other) const override
++  {
++    const auto *other_typed = dynamic_cast<const SubdividedMeshKey *>(&other);
++    return other_typed && other_typed->value == this->value;
++  }
++
++  std::unique_ptr<GenericKey> to_storable() const override
++  {
++    return std::make_unique<SubdividedMeshKey>(*this);
++  }
++};
++
++/** Hashing the content is a lot faster than the subdivision. */
++template<typename Fn>
++static void add_chunks_to_key(const int64_t size,
++                              const int64_t chunk_size,
++                              const Fn &hash_chunk,
++                              UniqueHashBytes &r_key)
++{
++  Array<XXH128_hash_t> hashes(int64_t(divide_ceil_ul(size, chunk_size)));
++  threading::parallel_for(hashes.index_range(), 1, [&](const IndexRange range) {
++    for (const int64_t i : range) {
++      hashes[i] = hash_chunk(IndexRange(size).drop_front(i * chunk_size).take_front(chunk_size));
++    }
++  });
++  r_key.add(size);
++  for (const XXH128_hash_t &hash : hashes) {
++    r_key.add(hash);
++  }
++}
++
++static void add_bytes_to_key(const void *data, const int64_t size, UniqueHashBytes &r_key)
++{
++  const Span<std::byte> bytes(static_cast<const std::byte *>(data), size);
++  add_chunks_to_key(
++      size,
++      1024 * 1024,
++      [&](const IndexRange range) {
++        const Span<std::byte> chunk = bytes.slice(range);
++        return XXH3_128bits(chunk.data(), size_t(chunk.size()));
++      },
++      r_key);
++}
++
++static void add_deform_verts_to_key(const Span<MDeformVert> dverts, UniqueHashBytes &r_key)
++{
++  add_chunks_to_key(
++      dverts.size(),
++      4096,
++      [&](const IndexRange range) {
++        UniqueHashBytes chunk;
++        for (const MDeformVert &dvert : dverts.slice(range)) {
++          chunk.add(dvert.totweight);
++          for (const MDeformWeight &weight : Span(dvert.dw, dvert.totweight)) {
++            chunk.add(weight.def_nr);
++            chunk.add(weight.weight);
++          }
++        }
++        return XXH3_128bits(chunk.data.data(), size_t(chunk.data.size()));
++      },
++      r_key);
++}
++
++static void add_attributes_to_key(const AttributeStorage &attributes, UniqueHashBytes &r_key)
++{
++  for (const int i : IndexRange(attributes.count())) {
++    const Attribute &attribute = attributes.at_index(i);
++    const CPPType &type = attribute_type_to_cpp_type(attribute.data_type());
++    add_bytes_to_key(attribute.name().data(), attribute.name().size(), r_key);
++    r_key.add(attribute.domain());
++    r_key.add(attribute.data_type());
++    r_key.add(attribute.storage_type());
++    if (const auto *array = std::get_if<Attribute::ArrayData>(&attribute.data())) {
++      add_bytes_to_key(array->data, array->size * type.size, r_key);
++    }
++    else {
++      const auto &single = std::get<Attribute::SingleData>(attribute.data());
++      add_bytes_to_key(single.value, type.size, r_key);
++    }
++  }
++}
++
++/** \return False if there is data whose content can't be hashed. */
++static bool add_custom_data_to_key(const CustomData &custom_data,
++                                   const int64_t size,
++                                   UniqueHashBytes &r_key)
++{
++  for (const CustomDataLayer &layer : Span(custom_data.layers, custom_data.totlayer)) {
++    const eCustomDataType type = eCustomDataType(layer.type);
++    r_key.add(type);
++    if (!layer.data) {
++      continue;
++    }
++    switch (type) {
++      case CD_MDEFORMVERT:
++        add_deform_verts_to_key({static_cast<const MDeformVert *>(layer.data), size}, r_key);
++        break;
++      case CD_MVERT_SKIN:
++      case CD_NORMAL:
++      case CD_ORIGINDEX:
++      case CD_ORIGSPACE_MLOOP:
++      case CD_ORCO:
++      case CD_CLOTH_ORCO:
++        add_bytes_to_key(layer.data, size * CustomData_sizeof(type), r_key);
++        break;
++      default:
++        return false;
++    }
++  }
++  return true;
++}
++
++/** \return None if the subdivided mesh should not be cached. */
++static std::optional<UniqueHash> get_key(const Settings &settings,
++                                         const ToMeshSettings &mesh_settings,
++                                         const Mesh &mesh)
++{
++  if (mesh.runtime->edit_mesh) {
++    return std::nullopt;
++  }
++  UniqueHashBytes key;
++  key.add(settings.is_simple);
++  key.add(settings.is_adaptive);
++  key.add(settings.level);
++  key.add(settings.use_creases);
++  key.add(settings.vtx_boundary_interpolation);
++  key.add(settings.fvar_linear_interpolation);
++  key.add(mesh_settings.resolution);
++  key.add(mesh_settings.use_optimal_display);
++  key.add(mesh.verts_num);
++  key.add(mesh.edges_num);
++  key.add(mesh.faces_num);
++  key.add(mesh.corners_num);
++  add_bytes_to_key(mesh.face_offsets().data(), mesh.face_offsets().size_in_bytes(), key);
++  add_attributes_to_key(mesh.attribute_storage.wrap(), key);
++  for (const bDeformGroup &group : mesh.vertex_group_names) {
++    const StringRef name(group.name);
++    add_bytes_to_key(name.data(), name.size(), key);
++  }
++  if (!add_custom_data_to_key(mesh.vert_data, mesh.verts_num, key) ||
++      !add_custom_data_to_key(mesh.edge_data, mesh.edges_num, key) ||
++      !add_custom_data_to_key(mesh.face_data, mesh.faces_num, key) ||
++      !add_custom_data_to_key(mesh.corner_data, mesh.corners_num, key))
++  {
++    return std::nullopt;
++  }
++  const XXH128_hash_t hash = XXH3_128bits(key.data.data(), size_t(key.data.size()));
++  return UniqueHash{hash.low64, hash.high64};
++}
++
++/** \} */
++
++/* -------------------------------------------------------------------- */
++/** \name Cache
++ * \{ */
++
++class SubdividedMesh final : public memory_cache::CachedValue {
++ public:
++  /** Null if the mesh can't be subdivided. */
++  Mesh *mesh = nullptr;
++
++  ~SubdividedMesh() override
++  {
++    if (this->mesh) {
++      BKE_id_free(nullptr, this->mesh);
++    }
++  }
++
++  void count_memory(MemoryCounter &memory) const override
++  {
++    if (this->mesh) {
++      this->mesh->count_memory(memory);
++    }
++  }
++};
++
++/**
++ * When the mesh is animated, it's different every time. Then it should not be cached because that
++ * just fills up the memory. So a mesh is only cached when it is subdivided for the second time.
++ */
++class RecentKeys {
++ private:
++  Mutex mutex_;
++  std::array<UniqueHash, 256> keys_ = {};
++  int next_i_ = 0;
++
++ public:
++  /** \return True if the key has been added before. */
++  bool check_and_add(const UniqueHash &key)
++  {
++    std::lock_guard lock{mutex_};
++    if (std::find(keys_.begin(), keys_.end(), key) != keys_.end()) {
++      return true;
++    }
++    keys_[next_i_] = key;
++    next_i_ = (next_i_ + 1) % int(keys_.size());
++    return false;
++  }
++};
++
++/** Remove everything that is not part of the key. Some pointers would become invalid later. */
++static void clear_parameters(Mesh &mesh)
++{
++  MEM_SAFE_DELETE(mesh.mat);
++  mesh.totcol = 0;
++  mesh.vertex_group_names.free_no_destruct();
++  MEM_SAFE_DELETE(mesh.active_color_attribute);
++  MEM_SAFE_DELETE(mesh.default_color_attribute);
++  MEM_SAFE_DELETE(mesh.active_uv_map_attribute);
++  MEM_SAFE_DELETE(mesh.default_uv_map_attribute);
++  MEM_SAFE_DELETE(mesh.stencil_uv_map_attribute);
++  MEM_SAFE_DELETE(mesh.clone_uv_map_attribute);
++}
++
++Mesh *subdiv_to_mesh_with_cache(const Settings &settings,
++                                const ToMeshSettings &mesh_settings,
++                                const Mesh &coarse_mesh,
++                                const FunctionRef<Mesh *()> compute_fn)
++{
++  const int64_t faces_per_corner = pow_i(mesh_settings.resolution - 1, 2) / 4;
++  if (coarse_mesh.corners_num * faces_per_corner < min_faces_num) {
++    return compute_fn();
++  }
++  static RecentKeys recent_keys;
++  const std::optional<UniqueHash> key = get_key(settings, mesh_settings, coarse_mesh);
++  if (!key || !recent_keys.check_and_add(*key)) {
++    return compute_fn();
++  }
++  const std::shared_ptr<const SubdividedMesh> cached = memory_cache::get<SubdividedMesh>(
++      SubdividedMeshKey{*key}, [&]() {
++        auto value = std::make_unique<SubdividedMesh>();
++        value->mesh = compute_fn();
++        if (value->mesh) {
++          clear_parameters(*value->mesh);
++        }
++        return value;
++      });
++  if (!cached->mesh) {
++    return nullptr;
++  }
++  /* This does not copy the arrays. */
++  Mesh *mesh = BKE_mesh_copy_for_eval(*cached->mesh);
++  BKE_mesh_copy_parameters_for_eval(mesh, &coarse_mesh);
++  return mesh;
++}
++
++/** \} */
++
++}  // namespace blender::bke::subdiv
 diff --git a/source/blender/blenkernel/intern/subdiv_modifier.cc b/source/blender/blenkernel/intern/subdiv_modifier.cc
 index beb5184a..9c347349 100644
 --- a/source/blender/blenkernel/intern/subdiv_modifier.cc
@@ -7512,7 +7939,7 @@ index 490f71de..de89e8bb 100644
      /*blend_write*/ blend_write,
      /*blend_read*/ blend_read,
 diff --git a/source/blender/modifiers/intern/MOD_subsurf.cc b/source/blender/modifiers/intern/MOD_subsurf.cc
-index 7af6c753..b26b03bc 100644
+index 7af6c753..945d0073 100644
 --- a/source/blender/modifiers/intern/MOD_subsurf.cc
 +++ b/source/blender/modifiers/intern/MOD_subsurf.cc
 @@ -60,17 +60,7 @@ static void init_data(ModifierData *md)
@@ -7534,6 +7961,127 @@ index 7af6c753..b26b03bc 100644
  }
  
  static void free_data(ModifierData *md)
+@@ -109,19 +99,40 @@ static void subdiv_mesh_settings_init(bke::subdiv::ToMeshSettings *settings,
+                                   !(ctx->flag & MOD_APPLY_TO_ORIGINAL);
+ }
+ 
++/** Convert normals that have been interpolated in the #CD_NORMAL layer. */
++static void convert_interpolated_normals(Mesh &mesh)
++{
++  bke::mesh_set_custom_normals_normalized(mesh,
++                                          {static_cast<float3 *>(CustomData_get_layer_for_write(
++                                               &mesh.corner_data, CD_NORMAL, mesh.corners_num)),
++                                           mesh.corners_num});
++  CustomData_free_layers(&mesh.corner_data, CD_NORMAL);
++}
++
+ static Mesh *subdiv_as_mesh(SubsurfModifierData *smd,
+                             const ModifierEvalContext *ctx,
+                             Mesh *mesh,
+-                            bke::subdiv::Subdiv *subdiv)
++                            const bool use_clnors)
+ {
+-  Mesh *result = mesh;
+   bke::subdiv::ToMeshSettings mesh_settings;
+   subdiv_mesh_settings_init(&mesh_settings, smd, ctx);
+   if (mesh_settings.resolution < 3) {
+-    return result;
++    return mesh;
+   }
+-  result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
+-  return result;
++  SubsurfRuntimeData *runtime_data = static_cast<SubsurfRuntimeData *>(smd->modifier.runtime);
++  return bke::subdiv::subdiv_to_mesh_with_cache(
++      runtime_data->settings, mesh_settings, *mesh, [&]() -> Mesh * {
++        bke::subdiv::Subdiv *subdiv = BKE_subsurf_modifier_subdiv_descriptor_ensure(
++            runtime_data, mesh, false);
++        if (subdiv == nullptr) {
++          return nullptr;
++        }
++        Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
++        if (result && use_clnors) {
++          convert_interpolated_normals(*result);
++        }
++        return result;
++      });
+ }
+ 
+ /* Subdivide into CCG. */
+@@ -136,19 +147,19 @@ static void subdiv_ccg_settings_init(SubdivToCCGSettings *settings,
+   settings->need_mask = false;
+ }
+ 
+-static Mesh *subdiv_as_ccg(SubsurfModifierData *smd,
+-                           const ModifierEvalContext *ctx,
+-                           Mesh *mesh,
+-                           bke::subdiv::Subdiv *subdiv)
++static Mesh *subdiv_as_ccg(SubsurfModifierData *smd, const ModifierEvalContext *ctx, Mesh *mesh)
+ {
+-  Mesh *result = mesh;
+   SubdivToCCGSettings ccg_settings;
+   subdiv_ccg_settings_init(&ccg_settings, smd, ctx);
+   if (ccg_settings.resolution < 3) {
+-    return result;
++    return mesh;
+   }
+-  result = BKE_subdiv_to_ccg_mesh(*subdiv, ccg_settings, *mesh);
+-  return result;
++  bke::subdiv::Subdiv *subdiv = BKE_subsurf_modifier_subdiv_descriptor_ensure(
++      static_cast<SubsurfRuntimeData *>(smd->modifier.runtime), mesh, false);
++  if (subdiv == nullptr) {
++    return nullptr;
++  }
++  return BKE_subdiv_to_ccg_mesh(*subdiv, ccg_settings, *mesh);
+ }
+ 
+ /* Cache settings for lazy CPU evaluation. */
+@@ -247,12 +258,6 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh
+     }
+   }
+ 
+-  bke::subdiv::Subdiv *subdiv = BKE_subsurf_modifier_subdiv_descriptor_ensure(
+-      runtime_data, mesh, false);
+-  if (subdiv == nullptr) {
+-    /* Happens on bad topology, but also on empty input mesh. */
+-    return result;
+-  }
+   const bool use_clnors = BKE_subsurf_modifier_use_custom_loop_normals(smd, mesh);
+   if (use_clnors) {
+     void *data = CustomData_add_layer(
+@@ -262,24 +267,19 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh
+   /* TODO(sergey): Decide whether we ever want to use CCG for subsurf,
+    * maybe when it is a last modifier in the stack? */
+   if (true) {
+-    result = subdiv_as_mesh(smd, ctx, mesh, subdiv);
++    result = subdiv_as_mesh(smd, ctx, mesh, use_clnors);
+   }
+   else {
+-    result = subdiv_as_ccg(smd, ctx, mesh, subdiv);
++    result = subdiv_as_ccg(smd, ctx, mesh);
+   }
+-
+-  if (use_clnors) {
+-    bke::mesh_set_custom_normals_normalized(
+-        *result,
+-        {static_cast<float3 *>(
+-             CustomData_get_layer_for_write(&result->corner_data, CD_NORMAL, result->corners_num)),
+-         result->corners_num});
+-    CustomData_free_layers(&result->corner_data, CD_NORMAL);
+-  }
+-  // bke::subdiv::stats_print(&subdiv->stats);
+-  if (!ELEM(subdiv, runtime_data->subdiv_cpu, runtime_data->subdiv_gpu)) {
+-    bke::subdiv::free(subdiv);
++  if (result == nullptr) {
++    /* Happens on bad topology, but also on empty input mesh. */
++    if (use_clnors) {
++      CustomData_free_layers(&mesh->corner_data, CD_NORMAL);
++    }
++    return mesh;
+   }
++
+   return result;
+ }
+ 
 diff --git a/source/blender/nodes/NOD_geometry_nodes_lazy_function.hh b/source/blender/nodes/NOD_geometry_nodes_lazy_function.hh
 index dec7e200..05c102d6 100644
 --- a/source/blender/nodes/NOD_geometry_nodes_lazy_function.hh
@@ -8516,6 +9064,37 @@ index 99ac7975..598c0191 100644
    void hash_unique(UniqueHashBytes &hash) const override
    {
      static constexpr int8_t id = 0;
+diff --git a/source/blender/nodes/geometry/nodes/node_geo_mesh_subdivide.cc b/source/blender/nodes/geometry/nodes/node_geo_mesh_subdivide.cc
+index 55cdf0af..2edc9a58 100644
+--- a/source/blender/nodes/geometry/nodes/node_geo_mesh_subdivide.cc
++++ b/source/blender/nodes/geometry/nodes/node_geo_mesh_subdivide.cc
+@@ -42,15 +42,20 @@ static Mesh *simple_subdivide_mesh(const Mesh &mesh, const int level)
+   subdiv_settings.fvar_linear_interpolation = bke::subdiv::fvar_interpolation_from_uv_smooth(0);
+ 
+   /* Apply subdivision from mesh. */
+-  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, &mesh);
+-  if (!subdiv) {
++  Mesh *result = bke::subdiv::subdiv_to_mesh_with_cache(
++      subdiv_settings, mesh_settings, mesh, [&]() -> Mesh * {
++        bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, &mesh);
++        if (!subdiv) {
++          return nullptr;
++        }
++        Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, &mesh);
++        bke::subdiv::free(subdiv);
++        return result;
++      });
++  if (!result) {
+     return nullptr;
+   }
+ 
+-  Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, &mesh);
+-
+-  bke::subdiv::free(subdiv);
+-
+   geometry::debug_randomize_mesh_order(result);
+   return result;
+ }
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc b/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
 index d3e1d495..5fc7fe3c 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_proximity.cc
@@ -8931,7 +9510,7 @@ index b8aaa7bd..922d09c0 100644
    {
      static constexpr int8_t id = 0;
 diff --git a/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc b/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
-index 2db41a68..c2a4d2f8 100644
+index 2db41a68..a81ac396 100644
 --- a/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
 +++ b/source/blender/nodes/geometry/nodes/node_geo_subdivision_surface.cc
 @@ -5,10 +5,13 @@
@@ -9038,7 +9617,7 @@ index 2db41a68..c2a4d2f8 100644
  static Mesh *mesh_subsurf_calc(const Mesh *mesh,
                                 const int level,
                                 const int quality,
-@@ -144,15 +223,8 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
+@@ -144,26 +223,19 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
    mesh_settings.resolution = (1 << level) + 1;
    mesh_settings.use_optimal_display = false;
  
@@ -9051,11 +9630,32 @@ index 2db41a68..c2a4d2f8 100644
 -      bke::subdiv::vtx_boundary_interpolation_from_subsurf(boundary_smooth);
 -  subdiv_settings.fvar_linear_interpolation = bke::subdiv::fvar_interpolation_from_uv_smooth(
 -      uv_smooth);
+-
+-  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, mesh);
+-  if (!subdiv) {
+-    if (mesh_copy) {
+-      BKE_id_free(nullptr, mesh_copy);
+-    }
+-    return nullptr;
+-  }
 +  const bke::subdiv::Settings subdiv_settings = get_subdiv_settings(
 +      level, quality, boundary_smooth, uv_smooth, use_limit_surface, use_creases);
  
-   bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, mesh);
-   if (!subdiv) {
+-  Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
+-  bke::subdiv::free(subdiv);
++  Mesh *result = bke::subdiv::subdiv_to_mesh_with_cache(
++      subdiv_settings, mesh_settings, *mesh, [&]() -> Mesh * {
++        bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, mesh);
++        if (!subdiv) {
++          return nullptr;
++        }
++        Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
++        bke::subdiv::free(subdiv);
++        return result;
++      });
+ 
+   if (use_creases && result) {
+     /* Remove the layer in case it was created by the node from the field input. The fact
 @@ -215,6 +287,15 @@ static void node_geo_exec(GeoNodeExecParams params)
      return;
    }

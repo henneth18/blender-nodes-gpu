@@ -261,14 +261,27 @@ function Invoke-Test {
   $run_all = @('--background', '--factory-startup', '--python-exit-code', '1',
     '--python', (Join-Path $test 'gpu-tests\run_all.py'))
   function Test-Step {
-    param([string]$Name, [string[]]$Arguments)
+    param([string]$Name, [string[]]$Arguments, [string]$Exe = $blender)
     Write-Host "=== $Name"
-    try { Invoke-Tool $blender $Arguments }
+    try { Invoke-Tool $Exe $Arguments }
     catch { Write-Host $_; $script:failed += $Name }
   }
   $script:failed = @()
 
   Test-Step 'Add-on' @('--background', '--python-exit-code', '1', '--python', (Join-Path $Repo 'ci\tests\addon.py'))
+
+  # So phần chạy trên CPU với blender.exe của bản chính thức.
+  $original = Join-Path $test 'blender_original.exe'
+  $unpack = Join-Path $Work 'original'
+  New-Item -ItemType Directory -Force -Path $unpack | Out-Null
+  Invoke-Tool tar @('-xf', $Official, '-C', $unpack, '--strip-components', '1', "blender-$Version-windows-x64/blender.exe")
+  Copy-Item (Join-Path $unpack 'blender.exe') $original
+  $subdivision = @('--background', '--factory-startup', '--python-exit-code', '1',
+    '--python', (Join-Path $Repo 'ci\tests\subdivision.py'), '--')
+  $expected = Join-Path $Work 'subdivision.npz'
+  Test-Step 'Subdivision, bản gốc' ($subdivision + @('record', $expected)) $original
+  Test-Step 'Subdivision, bản đã vá' ($subdivision + @('compare', $expected))
+
   Test-Step 'Automatic' @('--background', '--factory-startup', '--python-exit-code', '1',
     '--python', (Join-Path $Repo 'ci\tests\automatic_device.py'))
   Test-Step 'OpenGL' $run_all
