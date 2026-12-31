@@ -38,8 +38,9 @@ function Push-Logs {
 
 $script = Join-Path $PSScriptRoot '..\build_windows.ps1'
 $start = Get-Date
-$process = Start-Process pwsh -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err `
-  -ArgumentList (@('-NoProfile', '-File', $script) + $Arguments)
+# Dùng Windows PowerShell có sẵn trong Windows, giống người tự build trên máy của mình.
+$process = Start-Process powershell.exe -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err `
+  -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script) + $Arguments)
 $null = $process.Handle  # Giữ handle để đọc được mã thoát.
 
 $next = 5

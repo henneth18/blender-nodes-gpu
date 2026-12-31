@@ -112,6 +112,34 @@ def test_viewport():
         bpy.data.objects.remove(obj)
 
 
+def test_changing_size():
+    """Khi số điểm thay đổi thì cũng không được đổi thiết bị qua lại."""
+    tree = random_tree(6, 4.0)
+    grid = tree.nodes.new("GeometryNodeMeshGrid")
+    tree.links.new(grid.outputs["Mesh"], next(n for n in tree.nodes if n.type == 'STORE_NAMED_ATTRIBUTE').inputs[0])
+    obj = add_object("Size", tree, 2)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    sizes = [100 + 8 * i for i in range(50)] + [500 - 8 * i for i in range(50)]
+    results = {}
+    for device in ('GPU', 'CPU', 'AUTO'):
+        system.geometry_nodes_device = device
+        results[device] = []
+        for size in sizes:
+            grid.inputs["Vertices X"].default_value = size
+            grid.inputs["Vertices Y"].default_value = 100
+            depsgraph.update()
+            results[device].append(result(obj, depsgraph))
+    used = ""
+    for on_gpu, on_cpu, automatic in zip(*results.values()):
+        # Hai thiết bị cho số ngẫu nhiên khác nhau ở vài phần tử, nhờ vậy biết bên nào đã được dùng.
+        used += "=" if np.array_equal(on_gpu, on_cpu) else "G" if np.array_equal(automatic, on_gpu) else \
+            "C" if np.array_equal(automatic, on_cpu) else "?"
+    known = used.replace("=", "")
+    changes = sum(a != b for a, b in zip(known, known[1:]))
+    check(changes <= 1 and "?" not in used, "changing size, used devices:", used)
+    bpy.data.objects.remove(obj)
+
+
 def test_render():
     """Các cây node mới, lần đầu được tính ngay trong lúc render."""
     objects = [add_object("Render %d" % i, tree, 140) for i, tree in enumerate((random_tree(7, 5.0), blur_tree()))]
@@ -142,6 +170,7 @@ for obj in list(bpy.data.objects):
     if obj.type == 'MESH':
         bpy.data.objects.remove(obj)
 test_viewport()
+test_changing_size()
 test_render()
 print("RESULT", "FAILED" if failed else "OK", flush=True)
 sys.exit(1 if failed else 0)

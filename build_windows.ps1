@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Build Blender 5.2.6 LTS cho Windows x64, có áp các bản vá trong thư mục patches.
 
@@ -23,6 +23,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
 
 $Version = '5.2.6'
 $Series = '5.2'
@@ -143,7 +144,8 @@ function Find-ClangCl {
 function Start-CompileCache {
   # Phải bật trước ninja, nếu không ninja sẽ chờ tiến trình này mãi.
   if (Get-Command sccache -ErrorAction SilentlyContinue) {
-    & sccache --start-server 2>&1 | Out-Null
+    # Windows PowerShell coi mọi dòng trên stderr là lỗi nếu chuyển hướng bằng 2>&1.
+    cmd /c 'sccache --start-server >nul 2>&1'
     $global:LASTEXITCODE = 0
   }
 }

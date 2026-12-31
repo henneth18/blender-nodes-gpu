@@ -1072,10 +1072,10 @@ index ae109e86..1491a9a2 100644
    if (subdiv_mesh != mesh) {
 diff --git a/source/blender/blenkernel/intern/multi_function_gpu.cc b/source/blender/blenkernel/intern/multi_function_gpu.cc
 new file mode 100644
-index 00000000..356aa284
+index 00000000..497b1d0d
 --- /dev/null
 +++ b/source/blender/blenkernel/intern/multi_function_gpu.cc
-@@ -0,0 +1,1468 @@
+@@ -0,0 +1,1510 @@
 +/* SPDX-FileCopyrightText: 2026 Blender Authors
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1173,7 +1173,9 @@ index 00000000..356aa284
 +/** Limits for memory and shaders that are kept around so that they can be reused. */
 +static constexpr int64_t max_cached_bytes = 512 * 1024 * 1024;
 +static constexpr int64_t max_static_bytes = 1024 * 1024 * 1024;
-+static constexpr int max_cached_shaders = 256;
++/** Shaders are only freed when there are more than that and when they are not used for a while. */
++static constexpr int max_unused_shaders = 256;
++static constexpr double unused_shader_seconds = 60.0;
 +
 +/**
 + * When the CPU is faster, the next evaluations use it without any preparation for the GPU. After
@@ -1371,6 +1373,7 @@ index 00000000..356aa284
 +  float gpu = -1.0f;
 +  /** The device whose result is used. */
 +  Device device = Device::CPU;
++  bool is_initialized = false;
 +  /** Another thread is measuring how long the device takes that is not used currently. */
 +  bool is_checking = false;
 +  double last_check_time = 0.0;
@@ -1448,7 +1451,41 @@ index 00000000..356aa284
 +  std::array<Timings, 64> timings;
 +  /** Only one thread at a time should find out which device is faster while rendering. */
 +  Mutex render_mutex;
-+  std::atomic<int64_t> last_used = 0;
++  /** Time in seconds. */
++  std::atomic<double> last_used = 0.0;
++
++  /**
++   * The best device depends on the amount of work. When it's not known yet for this amount of
++   * work, start with what is known already. That avoids changing the device unnecessarily when the
++   * number of elements changes.
++   */
++  Timings &ensure_timings(const double cost)
++  {
++    const int index = bitscan_reverse_uint64(uint64_t(cost)) ^ 63;
++    Timings &timings = this->timings[index];
++    if (timings.cpu >= 0.0f || timings.gpu >= 0.0f || timings.is_initialized) {
++      return timings;
++    }
++    timings.is_initialized = true;
++    for (int i = index - 1; i >= 0; i--) {
++      if (this->timings[i].is_known()) {
++        if (this->timings[i].device == Device::GPU) {
++          /* The GPU has an even larger advantage when there is more to do. */
++          timings.cpu = this->timings[i].cpu;
++          timings.gpu = this->timings[i].gpu;
++          timings.device = Device::GPU;
++        }
++        return timings;
++      }
++    }
++    for (int i = index + 1; i < this->timings.size(); i++) {
++      if (this->timings[i].is_known()) {
++        timings.device = this->timings[i].device;
++        return timings;
++      }
++    }
++    return timings;
++  }
 +};
 +
 +/** Used to avoid the overhead of checking which device is faster when that is always the CPU. */
@@ -1587,6 +1624,7 @@ index 00000000..356aa284
 +
 +  Mutex shaders_mutex_;
 +  Map<std::string, std::shared_ptr<ProcedureShader>> shaders_;
++  double next_shader_cleanup_time_ = 0.0;
 +  std::atomic<int64_t> time_ = 0;
 +
 +  Mutex faster_cpu_mutex_;
@@ -1786,7 +1824,10 @@ index 00000000..356aa284
 +      return EvaluationResult::UnknownOnCPU;
 +    }
 +
-+    Timings &timings = shader.timings[bitscan_reverse_uint64(uint64_t(cost)) ^ 63];
++    Timings &timings = [&]() -> Timings & {
++      std::lock_guard lock{shader.mutex};
++      return shader.ensure_timings(cost);
++    }();
 +
 +    /* Returns false if the device could not be used. */
 +    const auto evaluate_and_measure = [&](const Device device, const bool is_test) {
@@ -1905,9 +1946,11 @@ index 00000000..356aa284
 +            reinterpret_cast<const GPUShaderCreateInfo *>(shader->info.get()));
 +        return shader;
 +      });
-+      shader->last_used = ++time_;
-+      if (shaders_.size() > max_cached_shaders) {
-+        shaders_to_free = this->remove_old_shaders();
++      const double current_time = BLI_time_now_seconds();
++      shader->last_used = current_time;
++      if (shaders_.size() > max_unused_shaders && current_time > next_shader_cleanup_time_) {
++        next_shader_cleanup_time_ = current_time + 10.0;
++        shaders_to_free = this->remove_unused_shaders(current_time - unused_shader_seconds);
 +      }
 +    }
 +    if (!shaders_to_free.is_empty()) {
@@ -1976,9 +2019,8 @@ index 00000000..356aa284
 +    return shader.shader;
 +  }
 +
-+  Vector<std::shared_ptr<ProcedureShader>> remove_old_shaders()
++  Vector<std::shared_ptr<ProcedureShader>> remove_unused_shaders(const double min_time)
 +  {
-+    const int64_t min_time = time_ - max_cached_shaders / 2;
 +    Vector<std::shared_ptr<ProcedureShader>> removed_shaders;
 +    shaders_.remove_if([&](const auto item) {
 +      /* Shaders that are used by another thread have an additional user. */
