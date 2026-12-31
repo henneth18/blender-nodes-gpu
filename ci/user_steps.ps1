@@ -47,11 +47,19 @@ Push-Logs 'windows done'
 Log '=== KIEM-TRA-GPU.bat'
 $time = Get-Date
 $bat = Join-Path $blender 'KIEM-TRA-GPU.bat'
-# Chạy từ thư mục khác, như khi bấm đúp.
-Push-Location C:\
-cmd.exe /c "`"$bat`" < NUL" 2>&1 | ForEach-Object { Log "$_" }
-Pop-Location
-Log "$([int]((Get-Date) - $time).TotalSeconds) giây"
-Copy-Item (Join-Path $blender 'ket-qua-kiem-tra.txt') $logs
+$result = Join-Path $blender 'ket-qua-kiem-tra.txt'
+# Chạy từ thư mục khác, như khi bấm đúp. Không chờ notepad mà file .bat mở ra.
+$process = Start-Process cmd.exe -ArgumentList "/c `"`"$bat`" < NUL > C:\w\logs\bat.txt 2>&1`"" -WorkingDirectory 'C:\' -PassThru
+$last = Get-Date
+while (-not $process.HasExited -and ((Get-Date) - $time).TotalMinutes -lt 45) {
+  Start-Sleep 5
+  if (((Get-Date) - $last).TotalSeconds -gt 60) {
+    $last = Get-Date
+    Copy-Item $result $logs -ErrorAction SilentlyContinue
+    Push-Logs "running, $([int]((Get-Date) - $time).TotalSeconds) s"
+  }
+}
+Log "xong: $($process.HasExited), mã $($process.ExitCode), $([int]((Get-Date) - $time).TotalSeconds) giây"
+Copy-Item $result $logs
 Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { Log "notepad: $($_.MainWindowTitle)"; Stop-Process $_ }
 Push-Logs 'finished'
