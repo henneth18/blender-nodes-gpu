@@ -1,0 +1,38 @@
+name: Build Blender Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'patches/**'
+      - 'build_windows.ps1'
+      - 'ci/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows
+  cancel-in-progress: true
+
+# Một máy của GitHub chỉ chạy tối đa 6 giờ. Nếu lượt đầu chưa xong,
+# lượt sau dùng lại bộ nhớ đệm biên dịch và làm tiếp phần còn lại.
+jobs:
+  pass1:
+    uses: ./.github/workflows/windows-pass.yml
+    with:
+      pass: 1
+  pass2:
+    needs: pass1
+    if: needs.pass1.outputs.state == 'unfinished'
+    uses: ./.github/workflows/windows-pass.yml
+    with:
+      pass: 2
+  pass3:
+    needs: pass2
+    if: needs.pass2.outputs.state == 'unfinished'
+    uses: ./.github/workflows/windows-pass.yml
+    with:
+      pass: 3

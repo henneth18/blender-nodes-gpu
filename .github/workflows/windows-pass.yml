@@ -1,0 +1,101 @@
+name: Windows pass
+
+on:
+  workflow_call:
+    inputs:
+      pass:
+        type: number
+        required: true
+    outputs:
+      state:
+        value: ${{ jobs.build.outputs.state }}
+
+env:
+  WORK: C:\w
+  SCCACHE_VERSION: v0.10.0
+  SCCACHE_DIR: C:\sccache
+  SCCACHE_CACHE_SIZE: 8G
+  SCCACHE_IDLE_TIMEOUT: '0'
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      state: ${{ steps.compile.outputs.state }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine info
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+          cmake --version; ninja --version; git lfs version
+          & "$env:ProgramFiles\LLVM\bin\clang-cl.exe" --version
+
+      - name: Restore compile cache
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\sccache
+          key: sccache-5.2.6-${{ github.run_id }}-${{ inputs.pass }}
+          restore-keys: sccache-5.2.6-
+
+      - name: Install sccache
+        run: |
+          $name = "sccache-$env:SCCACHE_VERSION-x86_64-pc-windows-msvc"
+          curl.exe -L --fail --retry 5 -o "$env:RUNNER_TEMP\sccache.zip" "https://github.com/mozilla/sccache/releases/download/$env:SCCACHE_VERSION/$name.zip"
+          Expand-Archive "$env:RUNNER_TEMP\sccache.zip" "$env:RUNNER_TEMP\sccache"
+          "$env:RUNNER_TEMP\sccache\$name" >> $env:GITHUB_PATH
+
+      - name: Fetch source and libraries
+        run: ./ci/run-logged.ps1 -Name fetch -Minutes 90 -Arguments @('-Stage', 'fetch', '-Work', $env:WORK)
+        env:
+          LOG_TOKEN: ${{ github.token }}
+
+      - name: Configure
+        run: ./ci/run-logged.ps1 -Name configure -Minutes 20 -Arguments @('-Stage', 'configure', '-Work', $env:WORK, '-Sccache')
+        env:
+          LOG_TOKEN: ${{ github.token }}
+
+      - name: Compile
+        id: compile
+        run: ./ci/run-logged.ps1 -Name compile -Minutes 255 -AllowTimeout -Arguments @('-Stage', 'build', '-Work', $env:WORK)
+        env:
+          LOG_TOKEN: ${{ github.token }}
+
+      - name: Stop sccache
+        if: always()
+        run: |
+          sccache --show-stats
+          sccache --stop-server
+          exit 0
+
+      - name: Save compile cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: C:\sccache
+          key: sccache-5.2.6-${{ github.run_id }}-${{ inputs.pass }}
+
+      - name: Package
+        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        run: ./ci/run-logged.ps1 -Name package -Minutes 45 -Arguments @('-Stage', 'package', '-Work', $env:WORK)
+        env:
+          LOG_TOKEN: ${{ github.token }}
+
+      - name: Upload zip
+        if: steps.compile.outputs.state == 'done' && hashFiles('patches/*.patch') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-5.2.6-gpu-nodes-windows-x64
+          path: C:\w\blender-5.2.6-gpu-nodes-windows-x64.zip
+          compression-level: 0
+
+      - name: Upload blender.exe
+        if: steps.compile.outputs.state == 'done'
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-exe
+          path: C:\w\build\bin\blender.exe
