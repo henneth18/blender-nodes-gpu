@@ -1,0 +1,41 @@
+name: User steps
+
+on:
+  push:
+    branches: [tests]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: user-steps
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Blender
+        uses: actions/download-artifact@v4
+        with:
+          name: blender-5.2.6-gpu-nodes-windows-x64
+          run-id: 52934656121
+          github-token: ${{ github.token }}
+          path: C:\w\package
+
+      - name: Software OpenGL
+        run: |
+          curl.exe -sL --fail --retry 5 --retry-all-errors -o C:\w\mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          7z x -y -oC:\w\mesa C:\w\mesa.7z | Out-Null
+
+      - name: Follow the guide
+        run: ./ci/user_steps.ps1
+        env:
+          LOG_TOKEN: ${{ github.token }}
