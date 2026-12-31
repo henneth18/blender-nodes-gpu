@@ -39,11 +39,19 @@ jobs:
         run: |
           $env:GIT_LFS_SKIP_SMUDGE = '1'
           git clone -q --depth 1 --branch v5.2.6 --sparse https://github.com/blender/blender.git C:\w\blender
-          git -C C:\w\blender sparse-checkout set tests/python tests/files/modeling
+          git -C C:\w\blender sparse-checkout set tests/python tests/files/modeling assets/nodes
           git -C C:\w\blender lfs install --local
           git -C C:\w\blender config lfs.url https://projects.blender.org/blender/blender.git/info/lfs
-          git -C C:\w\blender lfs pull --include 'tests/files/modeling/geometry_nodes/**'
+          git -C C:\w\blender lfs pull --include 'tests/files/modeling/**,assets/nodes/**'
           (Get-ChildItem -Recurse C:\w\blender\tests\files\modeling\geometry_nodes -Filter *.blend | Measure-Object Length -Sum) | Format-List Count, Sum
+
+      - name: Original Blender
+        run: |
+          curl.exe -sL --fail --retry 5 -o C:\w\official.zip https://download.blender.org/release/Blender5.2/blender-5.2.6-windows-x64.zip
+          New-Item -ItemType Directory -Force -Path C:\w\original | Out-Null
+          tar -xf C:\w\official.zip -C C:\w\original --strip-components 1 blender-5.2.6-windows-x64/blender.exe
+          $package = Get-ChildItem C:\w\package -Directory | Select-Object -First 1
+          Copy-Item C:\w\original\blender.exe (Join-Path $package.FullName 'blender_original.exe')
 
       - name: Software OpenGL
         run: |

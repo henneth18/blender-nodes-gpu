@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Chạy các bài kiểm thử chính thức của Blender cho Geometry Nodes, chọn được thiết bị.
 
-blender --background --factory-startup --python geo_nodes.py -- <source Blender> <CPU | GPU> <thư mục>
+blender --background --factory-startup --python geo_nodes.py -- <source Blender> <ORIGINAL | CPU | GPU> <thư mục>
 """
 import contextlib
 import io
@@ -36,14 +36,16 @@ for name in sorted(os.listdir(path)):
             # Mặc định cần ít nhất 256 phần tử, còn các file này thường có rất ít.
             bpy.app.debug_value = 5206
             system = bpy.context.preferences.system
-            system.geometry_nodes_device = device
-            system.geometry_nodes_gpu_statistics_reset()
+            if device != "ORIGINAL":
+                system.geometry_nodes_device = device
+                system.geometry_nodes_gpu_statistics_reset()
             if folder == "simulation":
                 test = GeoNodesSimulationTest("test_object", "expected_object", threshold=1e-4, frames_num=5)
             else:
                 test = BlendFileTest("test_object", "expected_object", threshold=1e-4)
             success = test.run_test()
-            stats = json.loads(system.geometry_nodes_gpu_statistics)
+            if device != "ORIGINAL":
+                stats = json.loads(system.geometry_nodes_gpu_statistics)
     except Exception:
         success = False
         output.write(traceback.format_exc())
