@@ -94,6 +94,19 @@ def first_steps():
     ob.modifiers.new("Nodes", 'NODES').node_group = tree
     ob.modifiers.new("Subdivision", 'SUBSURF').levels = 2
     ob.modifiers.active = ob.modifiers["Nodes"]
+    # Một cây node chậm để thử "Dừng khi đang kéo".
+    slow = bpy.data.node_groups.new("Slow", 'GeometryNodeTree')
+    for in_out in ('INPUT', 'OUTPUT'):
+        slow.interface.new_socket("Geometry", in_out=in_out, socket_type='NodeSocketGeometry')
+    subdivide = slow.nodes.new("GeometryNodeSubdivideMesh")
+    subdivide.inputs["Level"].default_value = 9
+    slow.links.new(slow.nodes.new("NodeGroupInput").outputs[0], subdivide.inputs[0])
+    slow.links.new(subdivide.outputs[0], slow.nodes.new("NodeGroupOutput").inputs[0])
+    slow_object = bpy.data.objects.new("Dây leo", bpy.data.meshes["Cube"].copy())
+    bpy.context.collection.objects.link(slow_object)
+    slow_object.location = (0, 3, 0)
+    slow_object.modifiers.new("Slow", 'NODES').node_group = slow
+    assert bpy.ops.gpu_helper.toggle_pause(object_name="Dây leo") == {'FINISHED'}
     for node in nodes:
         node.select = node == noise
     nodes.active = noise
@@ -143,6 +156,9 @@ def second_steps():
     assert "gpu_nodes_helper" in bpy.context.preferences.addons
     assert system.geometry_nodes_device == 'AUTO' and system.use_gpu_subdivision
     bpy.ops.wm.open_mainfile(filepath=os.path.join(out, "test.blend"))
+    paused = bpy.data.objects["Dây leo"].get("pause_geometry_nodes_while_moving")
+    print("pause option after opening the file:", paused)
+    assert paused is True
 
 
 steps = first_steps() if stage == "first" else second_steps()
