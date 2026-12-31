@@ -1,0 +1,45 @@
+name: Many small steps
+
+on:
+  push:
+    branches: [tests]
+    paths: ['ci/small_steps*', '.github/workflows/small-steps.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: small-steps
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Blender
+        uses: actions/download-artifact@v4
+        with:
+          name: blender-5.2.6-gpu-nodes-windows-x64
+          run-id: 52952140365
+          github-token: ${{ github.token }}
+          path: C:\w\package
+
+      - name: Original blender.exe and software OpenGL
+        run: |
+          curl.exe -sL --fail --retry 5 --retry-all-errors -o C:\w\official.zip https://download.blender.org/release/Blender5.2/blender-5.2.6-windows-x64.zip
+          New-Item -ItemType Directory -Force C:\w\original | Out-Null
+          tar -xf C:\w\official.zip -C C:\w\original --strip-components 1 blender-5.2.6-windows-x64/blender.exe
+          curl.exe -sL --fail --retry 5 --retry-all-errors -o C:\w\mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          7z x -y -oC:\w\mesa C:\w\mesa.7z | Out-Null
+
+      - name: Compare
+        run: ./ci/small_steps.ps1
+        env:
+          LOG_TOKEN: ${{ github.token }}

@@ -3,6 +3,7 @@ name: User steps
 on:
   push:
     branches: [tests]
+    paths: ['ci/user_steps*']
 
 permissions:
   contents: write
