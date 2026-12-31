@@ -32,6 +32,29 @@ Copy-Item C:\w\mesa\x64\*.dll $blender
 $env:GALLIUM_DRIVER = 'llvmpipe'
 
 $exe = Join-Path $blender 'blender.exe'
+
+Log '=== Tính năng khi biên dịch, so với bản chính thức'
+curl.exe -sL --fail --retry 5 --retry-all-errors -o C:\w\official.zip https://download.blender.org/release/Blender5.2/blender-5.2.6-windows-x64.zip
+New-Item -ItemType Directory -Force -Path C:\w\original | Out-Null
+tar -xf C:\w\official.zip -C C:\w\original --strip-components 1 blender-5.2.6-windows-x64/blender.exe
+$original = Join-Path $blender 'blender_original.exe'
+Copy-Item C:\w\original\blender.exe $original
+$found = foreach ($program in $original, $exe) {
+  , @(& $program --background --factory-startup --python (Join-Path $PSScriptRoot 'options.py') 2>&1 |
+      ForEach-Object { "$_" } | Where-Object { $_ -match '^(OPTIONS|LIBRARY|CYCLES|ENGINES|OPERATORS)' })
+}
+$found[0] | ForEach-Object { Log "gốc: $_" }
+$difference = Compare-Object $found[0] $found[1]
+if ($difference) { $difference | ForEach-Object { Log "KHÁC $($_.SideIndicator) $($_.InputObject)" } } else { Log 'GIỐNG HỆT' }
+Remove-Item $original
+
+Log '=== Báo cáo khi Blender tắt đột ngột'
+Get-ChildItem $blender -Filter *.pdb | ForEach-Object { Log "$($_.Name) $([int]($_.Length / 1MB)) MB" }
+& $exe --background --factory-startup --console-crash-handler --python-expr 'import faulthandler; faulthandler._read_null()' 2>&1 |
+  ForEach-Object { "$_" } | Set-Content -Encoding utf8 (Join-Path $logs 'crash.txt')
+Log "exit code $LASTEXITCODE"
+Get-Content (Join-Path $logs 'crash.txt') | Select-Object -First 60 | ForEach-Object { Log $_ }
+
 foreach ($stage in 'first', 'second') {
   Log "=== Mở Blender, $stage"
   & $exe --window-geometry 0 0 1600 960 --python (Join-Path $PSScriptRoot 'user_steps.py') -- $stage $logs 2>&1 |
